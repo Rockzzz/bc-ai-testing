@@ -1,0 +1,27 @@
+id: inventory.item.availability
+name: Check item availability
+description: >
+  Read-only inventory check — query an item and confirm availability fields
+  are present for customization verification.
+area: inventory
+tags: [item, availability, readonly]
+version: "1.0"
+adapters: [bc_api]
+steps:
+  - id: query_items
+    name: Query items
+    adapter: bc_api
+    operation: query
+    requires_approval: false
+    params:
+      path: items
+      query:
+        $top: 5
+        $select: id,number,displayName,inventory,unitPrice
+      save_as: items
+    assertions:
+      - name: items_returned
+        path: value
+        operator: exists
+metadata:
+  modules: [Inventory]

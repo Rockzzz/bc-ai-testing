@@ -1,0 +1,26 @@
+id: warehouse.pick.ui_smoke
+name: Warehouse pick UI smoke test
+description: >
+  Playwright smoke test that opens the BC web client warehouse picks list and
+  verifies the page loads. Requires BC_WEB_CLIENT_URL and playwright extras.
+area: warehouse
+tags: [warehouse, playwright, ui, smoke]
+version: "1.0"
+adapters: [playwright]
+preconditions:
+  - User can sign in to the BC web client
+  - Playwright Chromium is installed
+steps:
+  - id: open_warehouse_picks
+    name: Open warehouse picks page
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - type: screenshot
+        - type: wait_for
+          selector: "body"
+metadata:
+  modules: [Warehouse]
+  note: Extend actions with role-based selectors for your BC theme/version.

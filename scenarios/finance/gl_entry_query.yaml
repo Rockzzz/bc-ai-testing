@@ -1,0 +1,30 @@
+id: finance.gl.entries.query
+name: Query G/L entries
+description: >
+  Read-only verification that general ledger entries can be queried for a
+  posting date range. Useful as a post-condition after document posting tests.
+area: finance
+tags: [gl, ledger, readonly, verification]
+version: "1.0"
+adapters: [bc_api]
+preconditions:
+  - Company has posted G/L activity
+steps:
+  - id: query_gl_entries
+    name: Query recent G/L entries
+    adapter: bc_api
+    operation: query
+    requires_approval: false
+    params:
+      path: generalLedgerEntries
+      query:
+        $top: 20
+        $orderby: entryNumber desc
+        $select: entryNumber,postingDate,documentNumber,debitAmount,creditAmount,accountNumber
+      save_as: gl_entries
+    assertions:
+      - name: entries_collection_present
+        path: value
+        operator: exists
+metadata:
+  modules: [Finance]

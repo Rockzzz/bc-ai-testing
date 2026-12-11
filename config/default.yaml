@@ -1,0 +1,50 @@
+# Default runtime configuration for BC AI Testing Framework
+environment:
+  name: local
+  approval_mode: require  # require | auto_readonly | auto_all
+
+business_central:
+  base_url: https://api.businesscentral.dynamics.com
+  api_version: v2.0
+  timeout_seconds: 60
+  max_retries: 3
+
+storage:
+  database_path: data/bc_ai_testing.db
+
+scenarios:
+  root_dir: scenarios
+  include_globs:
+    - "**/*.yaml"
+    - "**/*.yml"
+    - "**/*.json"
+
+reporting:
+  output_dir: reports/generated
+  formats:
+    - markdown
+    - json
+
+playwright:
+  headless: true
+  default_timeout_ms: 30000
+  screenshot_on_failure: true
+
+policy:
+  # Operations that always require explicit human approval
+  always_require_approval:
+    - create
+    - update
+    - delete
+    - post
+    - release
+    - ship
+    - invoice
+    - receive
+  # Safe read-only operations that may auto-approve under auto_readonly
+  readonly_operations:
+    - read
+    - query
+    - discover
+    - verify
+    - report

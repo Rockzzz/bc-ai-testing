@@ -1,0 +1,25 @@
+id: manufacturing.prod_order.al_test
+name: Production order AL test codeunit
+description: >
+  Invoke a custom AL test codeunit that validates production order creation
+  and routing. Uses the AL Test bridge endpoint when configured.
+area: manufacturing
+tags: [manufacturing, al-test, production-order]
+version: "1.0"
+adapters: [al_test]
+steps:
+  - id: run_prod_order_tests
+    name: Run production order AL tests
+    adapter: al_test
+    operation: custom
+    requires_approval: false
+    params:
+      codeunit: 50100
+      method: TestProductionOrderCreate
+      arguments: {}
+    assertions:
+      - name: planned_or_executed
+        path: mode
+        operator: exists
+metadata:
+  modules: [Manufacturing]

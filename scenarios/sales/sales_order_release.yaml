@@ -1,0 +1,59 @@
+id: sales.order.release
+name: Release sales order
+description: >
+  Create or locate a sales order, release it via the BC API, and verify the
+  status transitions to Released.
+area: sales
+tags: [sales-order, release, posting-prep]
+version: "1.0"
+adapters: [bc_api]
+preconditions:
+  - Customer exists in the company
+  - Item with inventory is available (if shipping will be tested later)
+steps:
+  - id: find_customer
+    name: Find a bill-to customer
+    adapter: bc_api
+    operation: query
+    requires_approval: false
+    params:
+      path: customers
+      query:
+        $top: 1
+        $select: id,number,displayName
+      save_as: customer
+    assertions:
+      - name: customer_returned
+        path: value
+        operator: exists
+  - id: create_sales_order
+    name: Create sales order header
+    adapter: bc_api
+    operation: create
+    requires_approval: true
+    description: Creates a new sales order — requires human approval
+    params:
+      path: salesOrders
+      body:
+        customerNumber: "{{customer_number}}"
+      save_as: sales_order
+    assertions:
+      - name: order_has_id
+        path: id
+        operator: exists
+  - id: release_sales_order
+    name: Release sales order
+    adapter: bc_api
+    operation: release
+    requires_approval: true
+    params:
+      path: salesOrders({{sales_order_id}})
+      action: Microsoft.NAV.release
+    assertions:
+      - name: status_released
+        path: status
+        operator: equals
+        expected: Released
+cleanup_steps: []
+metadata:
+  modules: [Sales]

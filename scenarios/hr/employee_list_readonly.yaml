@@ -1,0 +1,27 @@
+id: hr.employee.list
+name: List employees (read-only)
+description: >
+  Read-only HR scenario that queries the employees API entity when exposed by
+  the company. Safe for auto_readonly approval mode.
+area: hr
+tags: [hr, employee, readonly]
+version: "1.0"
+adapters: [bc_api]
+steps:
+  - id: list_employees
+    name: Query employees
+    adapter: bc_api
+    operation: query
+    requires_approval: false
+    params:
+      path: employees
+      query:
+        $top: 10
+        $select: id,number,givenName,surname
+      save_as: employees
+    assertions:
+      - name: employees_payload
+        path: value
+        operator: exists
+metadata:
+  modules: [Human Resources]

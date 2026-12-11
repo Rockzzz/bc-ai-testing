@@ -1,0 +1,98 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bc-ai-testing"
+version = "0.1.0"
+description = "AI-powered Business Central testing framework with MCP tools, human-in-the-loop approval, and multi-adapter execution."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+  { name = "BC AI Testing" }
+]
+keywords = [
+  "business-central",
+  "dynamics-365",
+  "mcp",
+  "testing",
+  "automation",
+  "playwright",
+  "al-test"
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: Microsoft :: Windows",
+  "Topic :: Software Development :: Testing",
+  "Framework :: Pytest",
+]
+dependencies = [
+  "mcp>=1.6.0",
+  "httpx>=0.27.0",
+  "pydantic>=2.7.0",
+  "pydantic-settings>=2.3.0",
+  "pyyaml>=6.0.1",
+  "keyring>=25.0.0",
+  "rich>=13.7.0",
+  "jinja2>=3.1.4",
+]
+
+[project.optional-dependencies]
+playwright = [
+  "playwright>=1.44.0",
+]
+desktop = [
+  "PySide6>=6.7.0",
+]
+api = [
+  "fastapi>=0.111.0",
+  "uvicorn[standard]>=0.30.0",
+]
+dev = [
+  "pytest>=8.2.0",
+  "pytest-asyncio>=0.23.0",
+  "pytest-cov>=5.0.0",
+  "ruff>=0.5.0",
+  "mypy>=1.10.0",
+]
+all = [
+  "bc-ai-testing[playwright,desktop,api,dev]",
+]
+
+[project.scripts]
+bc-ai-testing = "bc_ai_testing.cli:main"
+bc-ai-testing-mcp = "bc_ai_testing.mcp_server.server:main"
+
+[project.urls]
+Homepage = "https://github.com/example/bc-ai-testing"
+Documentation = "https://github.com/example/bc-ai-testing#readme"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bc_ai_testing = ["py.typed"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["bc_ai_testing"]

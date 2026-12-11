@@ -1,0 +1,40 @@
+id: purchase.order.receive
+name: Receive purchase order
+description: >
+  Validate purchase order receipt flow — locate a released purchase order and
+  post a receipt (mutating; requires approval).
+area: purchase
+tags: [purchase-order, receive, warehouse]
+version: "1.0"
+adapters: [bc_api]
+preconditions:
+  - Vendor and item exist
+  - Purchase order is released
+steps:
+  - id: find_purchase_order
+    name: Find an open purchase order
+    adapter: bc_api
+    operation: query
+    requires_approval: false
+    params:
+      path: purchaseOrders
+      query:
+        $top: 1
+        $filter: status eq 'Open' or status eq 'Released'
+        $select: id,number,status,vendorNumber
+      save_as: purchase_order
+    assertions:
+      - name: po_found
+        path: value
+        operator: exists
+  - id: receive_purchase_order
+    name: Post purchase receipt
+    adapter: bc_api
+    operation: receive
+    requires_approval: true
+    description: Posts inventory receipt — high impact; requires approval
+    params:
+      path: purchaseOrders({{purchase_order_id}})
+      action: Microsoft.NAV.receive
+metadata:
+  modules: [Purchases, Inventory]

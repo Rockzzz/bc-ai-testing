@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "bc-ai-testing": {
+      "command": "python",
+      "args": ["-m", "bc_ai_testing.mcp_server.server"],
+      "cwd": "D:/AL development/bc-ai-testing",
+      "env": {
+        "BC_AI_TESTING_SCENARIOS_DIR": "D:/AL development/bc-ai-testing/scenarios",
+        "BC_AI_TESTING_DATA_DIR": "D:/AL development/bc-ai-testing/data",
+        "BC_AI_TESTING_APPROVAL_MODE": "require",
+        "BC_TENANT_ID": "YOUR_TENANT_ID",
+        "BC_ENVIRONMENT": "Sandbox",
+        "BC_COMPANY_ID": "YOUR_COMPANY_GUID",
+        "BC_CLIENT_ID": "YOUR_APP_CLIENT_ID"
+      }
+    }
+  }
+}

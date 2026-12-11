@@ -1,0 +1,29 @@
+id: custom.api.extension_smoke
+name: Custom API extension smoke test
+description: >
+  Template scenario for ISV/custom API pages. Point 'path' at your custom
+  API route (e.g. companyCustomApiv1entities) and add assertions for fields
+  introduced by your AL customization.
+area: custom
+tags: [custom, api, extension, template]
+version: "1.0"
+adapters: [bc_api]
+steps:
+  - id: query_custom_entity
+    name: Query custom API entity
+    adapter: bc_api
+    operation: query
+    requires_approval: false
+    description: Replace path with your published custom API entity set
+    params:
+      path: yourCustomEntities
+      query:
+        $top: 1
+      save_as: custom_entity
+    assertions:
+      - name: response_returned
+        path: value
+        operator: exists
+metadata:
+  modules: [Custom]
+  customize: true
