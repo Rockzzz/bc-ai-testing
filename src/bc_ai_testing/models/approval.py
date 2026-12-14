@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from bc_ai_testing.models.scenario import OperationKind
+from bc_ai_testing.models.scenario import AdapterType, OperationKind
 
 
 class ApprovalStatus(StrEnum):
@@ -18,6 +18,8 @@ class ApprovalStatus(StrEnum):
     REJECTED = "rejected"
     EXPIRED = "expired"
     AUTO_APPROVED = "auto_approved"
+    IN_FLIGHT = "in_flight"
+    CONSUMED = "consumed"
 
 
 class ApprovalRequest(BaseModel):
@@ -27,6 +29,7 @@ class ApprovalRequest(BaseModel):
     plan_id: str
     step_id: str
     operation: OperationKind
+    adapter: AdapterType | None = None
     summary: str
     details: dict[str, Any] = Field(default_factory=dict)
     risk_level: str = Field(default="medium", description="low | medium | high | critical")
@@ -36,12 +39,31 @@ class ApprovalRequest(BaseModel):
     decided_by: str | None = None
     reason: str | None = None
     expires_at: datetime | None = None
+    consumed_at: datetime | None = None
+    in_flight_at: datetime | None = None
+    idempotency_key: str | None = None
+    # Binding — exact operation identity
+    operation_fingerprint: str = ""
+    tenant_id: str = ""
+    environment_id: str = ""
+    company_id: str = ""
+    # Optimistic concurrency for begin/complete/resolve
+    revision: int = 0
 
 
 class ApprovalDecision(BaseModel):
-    """Decision payload submitted by a human or policy engine."""
+    """Decision payload backed by a registered interactive session."""
 
     request_id: str
     approved: bool
-    decided_by: str = "human"
+    session_id: str = ""
+    proof_token: str = ""
+    decided_by: str = Field(
+        default="interactive-human",
+        description="Audit label only — never treated as proof of identity",
+    )
     reason: str | None = None
+    source_channel: str = Field(
+        default="interactive-cli",
+        description="Audit label only — never treated as proof of identity",
+    )

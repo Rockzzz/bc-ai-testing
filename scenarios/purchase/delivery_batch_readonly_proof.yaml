@@ -1,0 +1,62 @@
+id: purchase.delivery_batch.readonly_proof
+name: Read-only Delivery Batch execution proof
+description: >
+  Confirm an existing sandbox purchase order through the Business Central API,
+  then open the web client and look for that order number. Does not create
+  vendors, items, or purchase orders, and does not post, receive, invoice,
+  ship, release, or delete. Delivery batch fields are not on the standard
+  purchase order API, so a web-client page that does not show the order is
+  not a business pass.
+area: purchase
+tags: [delivery-batch, readonly, existing-po, playwright]
+version: "1.0"
+adapters: [bc_api, playwright]
+preconditions:
+  - Sandbox FQ_08122026 and company NEW MASQ-KSA
+  - Existing purchase order 26KPO0491
+  - TEST_ALLOW_POSTING, TEST_ALLOW_IRREVERSIBLE, and TEST_ALLOW_DESTRUCTIVE remain false
+steps:
+  - id: read_existing_po
+    name: Read existing purchase order
+    adapter: bc_api
+    operation: query
+    evidence_level: business_outcome
+    requires_approval: false
+    description: Independent read of an existing order. Does not change it.
+    params:
+      path: purchaseOrders
+      query:
+        $filter: "number eq '26KPO0491'"
+        $select: number,status
+        $top: 1
+    assertions:
+      - name: order_number
+        path: value.0.number
+        operator: equals
+        expected: "26KPO0491"
+      - name: order_status
+        path: value.0.status
+        operator: equals
+        expected: Open
+  - id: open_purchase_order_page
+    name: Open the web client and look for the existing order
+    adapter: playwright
+    operation: verify
+    evidence_level: ui_workflow
+    requires_approval: false
+    description: >
+      Screenshot the page reached by BC_WEB_CLIENT_URL, then require the
+      existing order number to be visible. A sign-in page fails this step.
+    params:
+      actions:
+        - type: wait
+          value: 3000
+        - type: screenshot
+        - type: expect_text
+          selector: body
+          value: "26KPO0491"
+metadata:
+  modules: [Purchases, DeliveryBatches]
+  existing_po_only: true
+  forbids_create_po: true
+  forbids_posting: true

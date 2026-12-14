@@ -46,6 +46,9 @@ class ReportGenerator:
         run: TestRun,
         verification: VerificationReport,
     ) -> str:
+        complete = sum(1 for step in run.step_results if step.business_verification == "complete")
+        partial = sum(1 for step in run.step_results if step.business_verification == "partial")
+        absent = sum(1 for step in run.step_results if step.business_verification == "absent")
         lines = [
             f"# Test Report: {plan.title}",
             "",
@@ -62,6 +65,9 @@ class ReportGenerator:
             f"- Failed: {verification.failed}",
             f"- Errored: {verification.errored}",
             f"- Skipped: {verification.skipped}",
+            f"- Business verification complete: {complete}",
+            f"- Business verification partial: {partial}",
+            f"- Business verification absent: {absent}",
             "",
             "## Steps",
             "",
@@ -69,15 +75,31 @@ class ReportGenerator:
         for step in run.step_results:
             lines.append(f"### {step.name} (`{step.step_id}`)")
             lines.append(f"- Status: `{step.status.value}`")
+            if step.engine_status:
+                lines.append(f"- Engine: `{step.engine_status}`")
+            lines.append(f"- Business verification: `{step.business_verification}`")
             if step.duration_ms is not None:
                 lines.append(f"- Duration: {step.duration_ms} ms")
+            if step.phase_timings_ms:
+                rendered = ", ".join(
+                    f"{name}={value} ms" for name, value in step.phase_timings_ms.items()
+                )
+                lines.append(f"- Phase timings: {rendered}")
             if step.error:
                 lines.append(f"- Error: {step.error}")
+            if step.screenshots:
+                lines.append("- Screenshots:")
+                for path in step.screenshots:
+                    lines.append(f"  - `{path}`")
             if step.assertion_results:
                 lines.append("- Assertions:")
                 for assertion in step.assertion_results:
                     outcome = assertion.get("outcome", "?")
                     name = assertion.get("name", "?")
-                    lines.append(f"  - `{outcome}` {name}")
+                    actual = assertion.get("actual")
+                    detail = f"  - `{outcome}` {name}"
+                    if actual is not None:
+                        detail += f" (actual: `{actual}`)"
+                    lines.append(detail)
             lines.append("")
         return "\n".join(lines)

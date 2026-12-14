@@ -25,8 +25,20 @@ class FunctionalArea(StrEnum):
 class AdapterType(StrEnum):
     BC_API = "bc_api"
     AL_TEST = "al_test"
+    AL_RUNNER = "al_runner"
+    TEST_TOOLKIT = "test_toolkit"
     PLAYWRIGHT = "playwright"
     COMPOSITE = "composite"
+
+
+class EvidenceLevel(StrEnum):
+    """What must be true before a step is a pass."""
+
+    BUSINESS_OUTCOME = "business_outcome"
+    AL_TEST = "al_test"
+    UI_WORKFLOW = "ui_workflow"
+    COPILOT_OR_AGENT = "copilot_or_agent"
+    PERFORMANCE = "performance"
 
 
 class OperationKind(StrEnum):
@@ -76,6 +88,8 @@ class ScenarioStep(BaseModel):
     adapter: AdapterType
     operation: OperationKind
     description: str | None = None
+    evidence_level: EvidenceLevel = EvidenceLevel.BUSINESS_OUTCOME
+    engine_id: str | None = None
     requires_approval: bool | None = None
     params: dict[str, Any] = Field(default_factory=dict)
     assertions: list[AssertionSpec] = Field(default_factory=list)

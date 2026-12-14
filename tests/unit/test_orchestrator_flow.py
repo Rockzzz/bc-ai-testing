@@ -1,8 +1,8 @@
 import pytest
 
 from bc_ai_testing.core.orchestrator import TestOrchestrator
-from bc_ai_testing.models.approval import ApprovalDecision
 from bc_ai_testing.models.plan import PlanStatus
+from tests.conftest import make_test_approval_decision
 
 
 def test_create_plan_and_approvals(orchestrator: TestOrchestrator) -> None:
@@ -19,9 +19,7 @@ def test_create_plan_and_approvals(orchestrator: TestOrchestrator) -> None:
     assert pending  # create + release require approval in require mode
 
     for request in pending:
-        orchestrator.decide_approval(
-            ApprovalDecision(request_id=request.id, approved=True, decided_by="pytest")
-        )
+        orchestrator.decide_approval(make_test_approval_decision(request.id, approvals=orchestrator.approvals))
 
     refreshed = orchestrator.get_plan(plan.id)
     assert refreshed.status == PlanStatus.APPROVED

@@ -73,7 +73,7 @@ bc-ai-testing/
 | `get_test_scenario` | Full scenario definition |
 | `create_test_plan` | Build approvable plan |
 | `submit_test_plan_for_approval` | Open approval requests |
-| `list_pending_approvals` / `decide_approval` | Human-in-the-loop gate |
+| `list_pending_approvals` | Show approval requests. MCP `decide_approval` always refuses; a human uses the CLI |
 | `execute_test_plan` | Run only after approvals |
 | `get_test_run` / `list_test_runs` | History + verification |
 | `reload_scenarios` | Hot-reload YAML/JSON |

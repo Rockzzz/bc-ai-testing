@@ -1,0 +1,17 @@
+{
+  "data": {
+    "companyName": "OTHER",
+    "testRunId": "run-999",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "results": [
+      {
+        "codeunitId": 50199,
+        "methodName": "TestOther",
+        "status": "Passed",
+        "durationMs": 4
+      }
+    ]
+  }
+}

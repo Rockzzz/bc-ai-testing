@@ -12,5 +12,6 @@ Install optional desktop dependencies:
 pip install 'bc-ai-testing[desktop]'
 ```
 
-Implementation is intentionally deferred; the approval workflow is already
-available via MCP tools (`list_pending_approvals`, `decide_approval`) and the CLI.
+Implementation is intentionally deferred. Pending approvals are listed by the CLI
+and by `list_pending_approvals`. A human decides in an interactive CLI session.
+MCP `decide_approval` always refuses and cannot record that decision.

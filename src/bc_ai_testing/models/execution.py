@@ -16,6 +16,8 @@ class TestRunStatus(StrEnum):
     PASSED = "passed"
     FAILED = "failed"
     BLOCKED = "blocked"
+    NOT_RUN = "not_run"
+    UNKNOWN = "unknown"
     CANCELLED = "cancelled"
     PARTIAL = "partial"
 
@@ -27,6 +29,8 @@ class StepResultStatus(StrEnum):
     PASSED = "passed"
     FAILED = "failed"
     BLOCKED = "blocked"
+    NOT_RUN = "not_run"
+    UNKNOWN = "unknown"
     ERROR = "error"
 
 
@@ -39,6 +43,10 @@ class StepResult(BaseModel):
     started_at: datetime | None = None
     finished_at: datetime | None = None
     duration_ms: int | None = None
+    phase_timings_ms: dict[str, int] = Field(default_factory=dict)
+    engine_status: str | None = None
+    business_verification: str = "absent"
+    ambiguous: bool = False
     output: dict[str, Any] = Field(default_factory=dict)
     error: str | None = None
     assertion_results: list[dict[str, Any]] = Field(default_factory=list)

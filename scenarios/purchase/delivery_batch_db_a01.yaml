@@ -1,0 +1,65 @@
+id: purchase.delivery_batch.db_a01
+name: "DB-A01 — New purchase order gets Batch 1 automatically (OUT OF SCOPE)"
+description: >
+  Original UAT DB-A01 requires creating a new purchase order. Current
+  Delivery Batch testing approach uses existing sandbox POs only — do not
+  execute this scenario. Prefer purchase.delivery_batch.db_f_inspect then
+  DB-A13 Enable on an existing PO if batches are absent.
+area: purchase
+tags: [delivery-batch, uat, db-a01, playwright, ppl]
+version: "1.0"
+adapters: [playwright]
+preconditions:
+  - Sandbox FQ_08122026 / NEW MASQ-KSA
+  - MASQ Team extension with Delivery Batches deployed
+  - Vendor V-DB-TEST exists with staged payment terms
+  - Explicit write authorization (creates a purchase order)
+steps:
+  - id: open_purchase_orders
+    name: Open Purchase Orders
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      action: open_page
+      page: Purchase Orders
+    assertions:
+      - name: page_ready
+        path: title
+        operator: exists
+  - id: create_po_header
+    name: Create purchase order header for V-DB-TEST (no lines)
+    adapter: playwright
+    operation: create
+    requires_approval: true
+    description: Mutating — creates a sandbox purchase order header
+    params:
+      vendor_number: V-DB-TEST
+      lines: []
+    assertions:
+      - name: po_number_assigned
+        path: number
+        operator: exists
+  - id: open_delivery_batches
+    name: Open Lines › Delivery Batches › Delivery Batches
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      action: open_delivery_batches
+    assertions:
+      - name: batch1_active
+        path: batches[0].status
+        operator: equals
+        expected: Active
+      - name: batch_count
+        path: header.noOfBatches
+        operator: equals
+        expected: 1
+metadata:
+  modules: [Purchases, DeliveryBatches]
+  uat_ref: DB-A01
+  source_doc: Delivery-Batch-UAT-Test-Scenarios.docx
+  standard_test_order_total: 100000
+  required_vendor: V-DB-TEST
+  required_items: [ITEM-A, ITEM-B, ITEM-C]

@@ -52,13 +52,15 @@ coverage.xml
 Thumbs.db
 desktop.ini
 
-# Secrets & local config
+# Secrets & local config (do NOT ignore src/bc_ai_testing/secrets/ package source)
 .env
 .env.local
 *.pem
 *.key
-secrets/
+/secrets/
 credentials.json
+**/credentials/
+*.secret
 
 # Runtime data
 data/

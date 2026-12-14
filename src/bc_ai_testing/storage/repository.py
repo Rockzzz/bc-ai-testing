@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime, timezone
 
 from bc_ai_testing.models.approval import ApprovalRequest
@@ -15,6 +16,8 @@ def _now() -> str:
 
 
 class TestRepository:
+    __test__ = False  # Prevent pytest from collecting this as a test class
+
     def __init__(self, database: Database) -> None:
         self._db = database
 
@@ -68,30 +71,33 @@ class TestRepository:
 
     def save_approval(self, request: ApprovalRequest) -> None:
         with self._db.connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO approval_requests (
-                    id, plan_id, step_id, operation, summary,
-                    status, payload_json, created_at, decided_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
-                    status=excluded.status,
-                    payload_json=excluded.payload_json,
-                    decided_at=excluded.decided_at
-                """,
-                (
-                    request.id,
-                    request.plan_id,
-                    request.step_id,
-                    request.operation.value,
-                    request.summary,
-                    request.status.value,
-                    request.model_dump_json(),
-                    request.created_at.isoformat(),
-                    request.decided_at.isoformat() if request.decided_at else None,
-                ),
-            )
+            self._save_approval_conn(conn, request)
             conn.commit()
+
+    def _save_approval_conn(self, conn, request: ApprovalRequest) -> None:
+        conn.execute(
+            """
+            INSERT INTO approval_requests (
+                id, plan_id, step_id, operation, summary,
+                status, payload_json, created_at, decided_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                status=excluded.status,
+                payload_json=excluded.payload_json,
+                decided_at=excluded.decided_at
+            """,
+            (
+                request.id,
+                request.plan_id,
+                request.step_id,
+                request.operation.value,
+                request.summary,
+                request.status.value,
+                request.model_dump_json(),
+                request.created_at.isoformat(),
+                request.decided_at.isoformat() if request.decided_at else None,
+            ),
+        )
 
     def get_approval(self, request_id: str) -> ApprovalRequest | None:
         with self._db.connect() as conn:
@@ -103,6 +109,49 @@ class TestRepository:
             return None
         return ApprovalRequest.model_validate_json(row["payload_json"])
 
+    def transition_approval(
+        self,
+        request_id: str,
+        *,
+        from_status: str,
+        updated: ApprovalRequest,
+        expected_revision: int | None = None,
+    ) -> ApprovalRequest | None:
+        """Compare-and-swap approval status under BEGIN IMMEDIATE (multi-process safe).
+
+        SQLite busy/locked errors raise PermissionError without mutating state —
+        callers must leave uncertain writes IN_FLIGHT (never auto-release).
+        """
+        try:
+            with self._db.connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT status, payload_json FROM approval_requests WHERE id = ?",
+                    (request_id,),
+                ).fetchone()
+                if row is None:
+                    conn.rollback()
+                    return None
+                if row["status"] != from_status:
+                    conn.rollback()
+                    return None
+                current = ApprovalRequest.model_validate_json(row["payload_json"])
+                if expected_revision is not None and current.revision != expected_revision:
+                    conn.rollback()
+                    return None
+                if updated.id != request_id:
+                    conn.rollback()
+                    raise ValueError("transition_approval identity mismatch")
+                # Status+revision already checked in this same transaction before write
+                self._save_approval_conn(conn, updated)
+                conn.commit()
+                return updated
+        except sqlite3.OperationalError as exc:
+            raise PermissionError(
+                f"Approval transition failed due to SQLite lock/busy ({exc}). "
+                "State was not changed — uncertain writes remain IN_FLIGHT."
+            ) from exc
+
     def list_pending_approvals(self, plan_id: str | None = None) -> list[ApprovalRequest]:
         sql = "SELECT payload_json FROM approval_requests WHERE status = 'pending'"
         params: list[str] = []
@@ -112,6 +161,18 @@ class TestRepository:
         sql += " ORDER BY created_at ASC"
         with self._db.connect() as conn:
             rows = conn.execute(sql, params).fetchall()
+        return [ApprovalRequest.model_validate_json(r["payload_json"]) for r in rows]
+
+    def list_approvals_for_plan(self, plan_id: str) -> list[ApprovalRequest]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT payload_json FROM approval_requests
+                WHERE plan_id = ?
+                ORDER BY created_at ASC
+                """,
+                (plan_id,),
+            ).fetchall()
         return [ApprovalRequest.model_validate_json(r["payload_json"]) for r in rows]
 
     def save_run(self, run: TestRun) -> None:

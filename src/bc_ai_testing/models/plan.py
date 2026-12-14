@@ -9,7 +9,12 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from bc_ai_testing.models.scenario import AdapterType, AssertionSpec, OperationKind
+from bc_ai_testing.models.scenario import (
+    AdapterType,
+    AssertionSpec,
+    EvidenceLevel,
+    OperationKind,
+)
 
 
 class PlanStatus(StrEnum):
@@ -35,6 +40,8 @@ class TestPlanStep(BaseModel):
     adapter: AdapterType
     operation: OperationKind
     description: str | None = None
+    evidence_level: EvidenceLevel = EvidenceLevel.BUSINESS_OUTCOME
+    engine_id: str | None = None
     requires_approval: bool = True
     approved: bool = False
     params: dict[str, Any] = Field(default_factory=dict)

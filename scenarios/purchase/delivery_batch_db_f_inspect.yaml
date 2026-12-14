@@ -1,0 +1,64 @@
+id: purchase.delivery_batch.db_f_inspect
+name: "DB-F01/F03 — Inspect Delivery Batches on existing PO"
+description: >
+  Read-oriented first Delivery Batch check using an existing sandbox purchase
+  order (no new vendor/item/PO). Opens the PO as a procurement user, inspects
+  Delivery Batches list / Batch Summary / header batch count, captures
+  screenshots, and records actual vs expected UI state. Does not create,
+  receive, invoice or post. Mutating follow-ups require separate approval.
+area: purchase
+tags: [delivery-batch, uat, db-f01, db-f03, playwright, existing-po]
+version: "1.0"
+adapters: [playwright]
+preconditions:
+  - Sandbox FQ_08122026 / NEW MASQ-KSA
+  - Use existing PO from mapping (default 26KPO0491) — do not create a PO
+  - TEST_ALLOW_POSTING=false
+  - Discovery completed; no writes in this scenario
+steps:
+  - id: open_existing_po
+    name: Open existing Purchase Order
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      action: open_purchase_order
+      po_number: "26KPO0491"
+      company: NEW MASQ-KSA
+      environment: FQ_08122026
+    assertions:
+      - name: po_open
+        path: number
+        operator: equals
+        expected: "26KPO0491"
+  - id: inspect_delivery_batches
+    name: Open Delivery Batches list and Batch Summary
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      action: open_delivery_batches
+      capture_screenshot: true
+    assertions:
+      - name: batches_ui_visible
+        path: deliveryBatches
+        operator: exists
+  - id: record_actual_state
+    name: Record batch count, statuses, quantities vs UAT expectations
+    adapter: playwright
+    operation: verify
+    requires_approval: false
+    params:
+      evidence: screenshots
+      compare_to: Delivery-Batch-UAT-Test-Scenarios.docx section 8
+    assertions:
+      - name: evidence_captured
+        path: evidence
+        operator: exists
+metadata:
+  modules: [Purchases, DeliveryBatches]
+  uat_refs: [DB-F01, DB-F03]
+  source_doc: Delivery-Batch-UAT-Test-Scenarios.docx
+  existing_po_only: true
+  forbids_create_po: true
+  forbids_posting: true

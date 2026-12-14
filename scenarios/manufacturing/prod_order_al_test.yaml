@@ -12,14 +12,16 @@ steps:
     name: Run production order AL tests
     adapter: al_test
     operation: custom
+    evidence_level: al_test
     requires_approval: false
     params:
       codeunit: 50100
       method: TestProductionOrderCreate
       arguments: {}
     assertions:
-      - name: planned_or_executed
-        path: mode
-        operator: exists
+      - name: al_test_executed
+        path: executed
+        operator: equals
+        expected: true
 metadata:
   modules: [Manufacturing]

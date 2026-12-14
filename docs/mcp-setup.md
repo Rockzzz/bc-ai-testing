@@ -33,6 +33,6 @@ Prefer the project venv Python:
 1. `discover_tests_from_request` or `list_test_scenarios`
 2. `create_test_plan`
 3. `submit_test_plan_for_approval`
-4. Present pending approvals to the user; call `decide_approval` only after explicit consent
+4. Present pending approvals to the user. A human decides in an interactive CLI session (`bc-ai-testing approvals decide`). Do not call MCP `decide_approval`; it always refuses.
 5. `execute_test_plan`
 6. `get_test_run` and share report paths

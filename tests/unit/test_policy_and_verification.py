@@ -20,7 +20,17 @@ def test_policy_auto_readonly() -> None:
     policy = PolicyEngine(Settings(approval_mode="auto_readonly"))
     assert policy.requires_approval(OperationKind.QUERY) is False
     assert policy.requires_approval(OperationKind.DELETE) is True
-    assert policy.risk_level(OperationKind.DELETE) == "high"
+    assert policy.risk_level(OperationKind.DELETE) == "critical"
+    assert policy.risk_level(OperationKind.RELEASE) == "high"
+    assert policy.risk_level(OperationKind.CREATE) == "medium"
+
+
+def test_yaml_cannot_bypass_mutating_approval() -> None:
+    policy = PolicyEngine(Settings(approval_mode="auto_all"))
+    # Explicit false from scenario YAML must be ignored for mutations
+    assert policy.requires_approval(OperationKind.CREATE, explicit=False) is True
+    assert policy.requires_approval(OperationKind.CUSTOM, explicit=False) is True
+    assert policy.may_auto_approve(OperationKind.CREATE) is False
 
 
 def test_verification_equals() -> None:

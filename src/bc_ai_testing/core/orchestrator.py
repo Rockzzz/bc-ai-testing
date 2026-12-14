@@ -6,8 +6,14 @@ from datetime import datetime, timezone
 
 from bc_ai_testing.config.settings import Settings, get_settings
 from bc_ai_testing.core.approval_manager import ApprovalManager
+from bc_ai_testing.core.environment_guard import EnvironmentGuard
+from bc_ai_testing.core.environment_type import (
+    AdminCenterEnvironmentTypeVerifier,
+    EnvironmentTypeVerifier,
+)
 from bc_ai_testing.core.execution_engine import ExecutionEngine
 from bc_ai_testing.core.policy_engine import PolicyEngine
+from bc_ai_testing.core.safety_gate import SafetyGate
 from bc_ai_testing.core.verification_engine import VerificationEngine
 from bc_ai_testing.models.approval import ApprovalDecision, ApprovalRequest
 from bc_ai_testing.models.execution import TestRun, TestRunStatus
@@ -30,6 +36,9 @@ class TestOrchestrator:
         settings: Settings | None = None,
         registry: ScenarioRegistry | None = None,
         repository: TestRepository | None = None,
+        type_verifier: EnvironmentTypeVerifier | None = None,
+        *,
+        enable_test_harness: bool = False,
     ) -> None:
         self.settings = settings or get_settings()
         self.settings.data_dir.mkdir(parents=True, exist_ok=True)
@@ -41,9 +50,36 @@ class TestOrchestrator:
         database = Database(self.settings.database_path)
         self.repository = repository or TestRepository(database)
         self.policy = PolicyEngine(self.settings)
-        self.approvals = ApprovalManager(self.repository, self.policy)
+        if type_verifier is not None:
+            self.type_verifier: EnvironmentTypeVerifier | None = type_verifier
+        elif self.settings.require_live_environment_type:
+            self.type_verifier = AdminCenterEnvironmentTypeVerifier(self.settings)
+        else:
+            self.type_verifier = None
+        self.environment_guard = EnvironmentGuard(
+            self.settings, type_verifier=self.type_verifier
+        )
+        # enable_test_harness is constructor-only (pytest). CLI/MCP never pass True.
+        self.approvals = ApprovalManager(
+            self.repository,
+            self.policy,
+            self.settings,
+            enable_test_harness=enable_test_harness,
+        )
+        self.safety_gate = SafetyGate(
+            settings=self.settings,
+            policy=self.policy,
+            environment_guard=self.environment_guard,
+            approvals=self.approvals,
+            type_verifier=self.type_verifier,
+        )
         self.verification = VerificationEngine()
-        self.execution = ExecutionEngine(self.approvals, self.verification)
+        self.execution = ExecutionEngine(
+            self.approvals,
+            self.verification,
+            safety_gate=self.safety_gate,
+            settings=self.settings,
+        )
         self.reports = ReportGenerator(self.settings.reports_dir)
 
     # --- Discovery ---------------------------------------------------------
@@ -101,6 +137,8 @@ class TestOrchestrator:
                         adapter=scenario_step.adapter,
                         operation=scenario_step.operation,
                         description=scenario_step.description,
+                        evidence_level=scenario_step.evidence_level,
+                        engine_id=scenario_step.engine_id,
                         requires_approval=requires,
                         params=scenario_step.params,
                         assertions=scenario_step.assertions,
@@ -142,6 +180,7 @@ class TestOrchestrator:
         }
 
     def decide_approval(self, decision: ApprovalDecision) -> ApprovalRequest:
+        """Record a human approval decision from a trusted channel only."""
         request = self.approvals.decide(decision)
         plan = self._require_plan(request.plan_id)
         if not self.approvals.list_pending(plan.id):
@@ -206,11 +245,17 @@ class TestOrchestrator:
             fmt = "markdown" if path.endswith(".md") else "json"
             self.repository.save_report_path(run.id, fmt, path)
 
-        if result.status == TestRunStatus.PASSED:
+        if (
+            result.status == TestRunStatus.PASSED
+            and result.steps
+            and all(step.status.value == "passed" for step in result.steps)
+            and all(step.status.value != "unknown" for step in result.steps)
+        ):
             plan.status = PlanStatus.COMPLETED
         elif result.status == TestRunStatus.BLOCKED:
             plan.status = PlanStatus.AWAITING_APPROVAL
         else:
+            # NOT_RUN, UNKNOWN, and FAILED are unfinished. A planned step is not COMPLETED.
             plan.status = PlanStatus.FAILED
 
         self.repository.save_run(run)

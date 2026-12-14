@@ -1,0 +1,23 @@
+{
+  "data": {
+    "companyName": "CRONUS",
+    "testRunId": "run-100",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 1,
+    "results": [
+      {
+        "codeunitId": 50100,
+        "methodName": "TestCreate",
+        "status": "Passed",
+        "durationMs": 12
+      },
+      {
+        "codeunitId": 50100,
+        "methodName": "TestCreate",
+        "status": "Skipped",
+        "durationMs": 0
+      }
+    ]
+  }
+}

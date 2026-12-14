@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from bc_ai_testing.core.orchestrator import TestOrchestrator
-from bc_ai_testing.models.approval import ApprovalDecision
 
 
 def register_tools(mcp: Any, orchestrator: TestOrchestrator) -> None:
@@ -88,18 +87,16 @@ def register_tools(mcp: Any, orchestrator: TestOrchestrator) -> None:
         decided_by: str = "human",
         reason: str | None = None,
     ) -> dict[str, Any]:
-        """Approve or reject a single pending approval request.
+        """Disabled for MCP agents — human approval must use the CLI or desktop UI.
 
-        Mutating Business Central operations MUST be approved before execute_test_plan.
+        Mutating Business Central operations MUST be approved by a trusted human
+        channel before execute_test_plan. AI-supplied decided_by values are rejected.
         """
-        decision = ApprovalDecision(
-            request_id=request_id,
-            approved=approved,
-            decided_by=decided_by,
-            reason=reason,
+        raise PermissionError(
+            "MCP agents cannot approve operations or access the approval gate secret. "
+            "Use an interactive TTY session: "
+            "bc-ai-testing approvals decide <request_id> --approve"
         )
-        result = orchestrator.decide_approval(decision)
-        return result.model_dump(mode="json")
 
     @mcp.tool()
     def get_test_plan(plan_id: str) -> dict[str, Any]:

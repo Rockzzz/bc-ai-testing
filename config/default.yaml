@@ -7,7 +7,7 @@ business_central:
   base_url: https://api.businesscentral.dynamics.com
   api_version: v2.0
   timeout_seconds: 60
-  max_retries: 3
+  # max_retries intentionally omitted for mutating calls (fail closed / no auto-retry)
 
 storage:
   database_path: data/bc_ai_testing.db
@@ -30,18 +30,23 @@ playwright:
   default_timeout_ms: 30000
   screenshot_on_failure: true
 
+# This file is not loaded by the application. Settings come from the environment.
+# Financial posting, Release, and deletion stay closed.
 policy:
-  # Operations that always require explicit human approval
-  always_require_approval:
-    - create
-    - update
-    - delete
-    - post
-    - release
-    - ship
-    - invoice
-    - receive
-  # Safe read-only operations that may auto-approve under auto_readonly
+  # Writes require: ID allowlists + sandbox confirmation + human approval
+  # (+ TEST_ALLOW_POSTING for financial posting, TEST_ALLOW_IRREVERSIBLE for Release,
+  # TEST_ALLOW_DESTRUCTIVE for deletion). The switches do not authorize each other.
+  always_require_approval_for_mutations: true
+  # Sandbox environment IDs must be listed explicitly — display names are not enough
+  sandbox_environment_ids: []
+  allowed_tenant_ids: []
+  allowed_environment_ids: []
+  allowed_company_ids: []
+  allowed_api_hosts:
+    - api.businesscentral.dynamics.com
+  test_allow_posting: false
+  test_allow_irreversible: false
+  test_allow_destructive: false
   readonly_operations:
     - read
     - query
