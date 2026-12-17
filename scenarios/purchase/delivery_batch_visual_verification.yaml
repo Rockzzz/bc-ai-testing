@@ -1,0 +1,95 @@
+id: purchase.delivery_batch.visual_verification
+name: Delivery batches, visual check against the API (Freefall, read-only)
+description: >
+  Read an existing purchase order through the Business Central API, open that
+  order and its Delivery Batches page in view mode, and keep a local screenshot
+  only after the foreground window is that browser window. Read-only: nothing
+  is clicked, typed, created, received or posted. The API read is the business
+  truth. Batch number, batch ETR, batch status and batch received quantity are
+  not asserted: a GET of the published APIs on 16 Dec 2026 did not return them.
+  Needs ENABLE_COMPUTER_USE=true and a person signed in to BC. Model questions
+  stay out; with COMPUTER_USE_MODEL_EGRESS=none they are BLOCKED.
+area: purchase
+tags: [delivery-batch, readonly, computer_use, freefall, hybrid]
+version: "1.0"
+adapters: [bc_api, computer_use]
+preconditions:
+  - Sandbox FQ_08122026 and company NEW MASQ-KSA (page titles show (NEWMKS))
+  - Existing purchase order 26KPO0491; no order is created
+  - "GET purchaseOrders on 16 Dec 2026: status Open, not fully received, 17 item lines"
+  - "GET purchaseLines (MASQ API): batchNumber blank and finalETR blank on every line of this order"
+  - "MASQ API service has no delivery-batch entity. Table MASQ Delivery Batch (Batch No., Current ETR, Status, Received Quantity) is not published"
+  - Freefall running in dry-run or guide mode; no desktop actions
+  - TEST_ALLOW_POSTING, TEST_ALLOW_IRREVERSIBLE and TEST_ALLOW_DESTRUCTIVE remain false
+steps:
+  - id: read_purchase_order
+    name: Read the purchase order through the API
+    adapter: bc_api
+    operation: query
+    evidence_level: business_outcome
+    requires_approval: false
+    description: >
+      Independent GET of an existing order. Changes nothing. Standard purchase
+      order lines are not a second step: their URL needs the order id, and a
+      scenario path cannot embed that id.
+    params:
+      path: purchaseOrders
+      query:
+        $filter: "number eq '26KPO0491'"
+        $select: number,status,fullyReceived
+        $top: 1
+      save_as: purchase_order
+    assertions:
+      - name: order_number
+        path: value.0.number
+        operator: equals
+        expected: "26KPO0491"
+      - name: order_status
+        path: value.0.status
+        operator: exists
+  - id: delivery_batches_visual
+    name: Purchase order and Delivery Batches windows
+    adapter: computer_use
+    operation: verify
+    evidence_level: ui_workflow
+    requires_approval: false
+    description: >
+      Opens the purchase order, then page 70733 filtered to that document, both
+      in view mode. Each capture is kept only when the foreground browser title
+      contains (NEWMKS) and 26KPO0491. A Delivery Batches list title that does
+      not name the order is BLOCKED rather than saved. cu_read_value is not
+      used: it compares one number, and the GET responses have no batch number,
+      batch ETR, batch status or batch received quantity to compare. A passed
+      capture is UI CAPTURED (value not verified), not a UI value pass.
+    params:
+      actions:
+        - type: cu_open_url
+          page: purchase_order
+          filters: {"No.": "26KPO0491"}
+          wait_ms: 8000
+        - type: cu_window_title
+          company_marker: "(NEWMKS)"
+          expect_in_title: ["26KPO0491"]
+          bring_to_front: true
+          wait_ms: 20000
+        - type: cu_observe
+          name: purchase_order
+        - type: cu_open_url
+          page: delivery_batches
+          filters: {"Document No.": "26KPO0491"}
+          wait_ms: 8000
+        - type: cu_window_title
+          company_marker: "(NEWMKS)"
+          expect_in_title: ["26KPO0491"]
+          bring_to_front: true
+          wait_ms: 20000
+        - type: cu_observe
+          name: delivery_batches
+metadata:
+  modules: [Purchases, DeliveryBatches]
+  existing_records_only: true
+  forbids_create: true
+  forbids_posting: true
+  ui_engine: freefall
+  ui_reader: window_identity_only
+  api_exposes_delivery_batch_fields: false

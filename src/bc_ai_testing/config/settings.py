@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 def _split_csv(value: Any) -> list[str]:
@@ -96,6 +96,45 @@ class Settings(BaseSettings):
         default=False, validation_alias="ENABLE_PERFORMANCE_TOOLKIT"
     )
     enable_computer_use: bool = Field(default=False, validation_alias="ENABLE_COMPUTER_USE")
+    # Freefall MCP (adapters/freefall). Read-only: observe, decide, evidence.
+    # Desktop writes are not implemented and there is no switch for them.
+    freefall_mcp_command: str = Field(default="", validation_alias="FREEFALL_MCP_COMMAND")
+    freefall_mcp_args: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["mcp"], validation_alias="FREEFALL_MCP_ARGS"
+    )
+    # Extra environment variable names passed to the Freefall process. Nothing else
+    # is inherited. Cloud model keys are refused unless model egress is "cloud".
+    freefall_env_passthrough: Annotated[list[str], NoDecode] = Field(
+        default_factory=list, validation_alias="FREEFALL_ENV_PASSTHROUGH"
+    )
+    # Where screenshots may go for model questions (freefall_decide):
+    #   none  - no model questions at all; observe and evidence only (default)
+    #   local - the operator states Freefall's decider is a local model
+    #   cloud - a cloud provider is approved (needs separate approval)
+    computer_use_model_egress: Literal["none", "local", "cloud"] = Field(
+        default="none", validation_alias="COMPUTER_USE_MODEL_EGRESS"
+    )
+    computer_use_pass_at: float = Field(
+        default=0.85, ge=0.5, le=1.0, validation_alias="COMPUTER_USE_PASS_AT"
+    )
+    computer_use_fail_at: float = Field(
+        default=0.15, ge=0.0, le=0.5, validation_alias="COMPUTER_USE_FAIL_AT"
+    )
+    # Local vision extraction for cu_read_value (adapters/freefall/vision.py). Separate
+    # from Freefall's model egress: frames go only to a verified local Ollama on
+    # loopback, and the framework, not the model, compares values.
+    computer_use_vision_endpoint: str = Field(
+        default="", validation_alias="COMPUTER_USE_VISION_ENDPOINT"
+    )
+    computer_use_vision_model: str = Field(
+        default="", validation_alias="COMPUTER_USE_VISION_MODEL"
+    )
+    computer_use_vision_timeout_s: float = Field(
+        default=300.0, gt=0, le=1800, validation_alias="COMPUTER_USE_VISION_TIMEOUT_S"
+    )
+    computer_use_call_timeout_s: float = Field(
+        default=30.0, gt=0, le=300, validation_alias="COMPUTER_USE_CALL_TIMEOUT_S"
+    )
     # Persistent Chromium stays off. A timing baseline does not turn this on.
     enable_persistent_browser: bool = Field(
         default=False, validation_alias="ENABLE_PERSISTENT_BROWSER"
@@ -128,6 +167,8 @@ class Settings(BaseSettings):
         "allowed_al_endpoint_hosts",
         "trusted_approval_sources",
         "trusted_approval_channels",
+        "freefall_mcp_args",
+        "freefall_env_passthrough",
         mode="before",
     )
     @classmethod

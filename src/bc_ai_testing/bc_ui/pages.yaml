@@ -1,0 +1,44 @@
+# BC page registry: alias -> page ID, the filter fields that open one record,
+# and the grids/actions an agent will meet there. bc_open accepts an alias or an ID.
+#
+# Add a page the first time you use it. Keep entries short: this file is read by
+# agents, so every line costs tokens.
+
+standard:
+  purchase_order:        {id: 50,   filter: ["No."], grids: [Lines, Upcoming Payments],
+                          actions: [Release, Reopen, "Post...", "Make changes on the page"]}
+  purchase_order_list:   {id: 9307}
+  purchase_lines:        {id: 518,  filter: ["Document No."]}
+  payment_journal:       {id: 256,  note: "template PAYMENTS; pick your own batch, never a shared one"}
+  error_messages:        {id: 700,  note: "opens by itself when posting fails; read the grid, then go back"}
+  vendor_ledger_entries: {id: 29,   filter: ["Vendor No."]}
+  posted_purchase_invoices: {id: 146}
+  posted_purchase_receipts: {id: 145}
+  gen_journal_batches:   {id: 251}
+  item_card:             {id: 30,   filter: ["No."]}
+  item_list:             {id: 31}
+
+masq_delivery_batch:
+  delivery_batches:      {id: 70733, filter: ["Document No."],
+                          actions: ["Receipt > Prepare Receipt", "Receipt > Clear Receipt Selection"]}
+  delivery_batch_card:   {id: 70724, filter: ["Document No.", "Batch No."], grid: "Batch Lines",
+                          actions: ["Change ETR", "Batch Lines > Move to Batch (expand the FastTab first)"],
+                          dialogs: {"Change ETR": [New ETR, Reason Code, Comment],
+                                    "Move to Batch": [Create New Batch, New Batch ETR, To Batch No.,
+                                                      Quantity to Move, Movable Quantity]}}
+  line_batch_allocation: {id: 70726, filter: ["Document No.", "Document Line No."],
+                          grid: "MASQ Line Batch Allocations"}
+  payment_stages:        {id: 70743, filter: ["Document No."], grid: "MASQ Dlv. Batch Pmt. Stages",
+                          cols: [Batch No., Stage, Batch Value, Stage Amount, Carry Forward, Amount Due,
+                                 Paid Amount, Outstanding, Status],
+                          actions: [Recalculate, Payment Attribution]}
+  payment_attribution:   {id: 70721, filter: ["Document No."],
+                          cols: [Batch No., Stage No., Entry Type, Amount, Amount (LCY), Reason]}
+  rfp_card:              {id: 70251,
+                          actions: ["Send for Approval", "Approve (Testing)", "Send to Payment Journal"],
+                          required_before_approval: [Payment Date, Payment Method, Description]}
+  rfp_audit_trail:       {id: 70723}
+
+# PO action bar (page 50), lines part menu "Delivery Batches":
+#   Delivery Batches | Line Allocation | Payment Stages | New Batch | Move to Batch | Enable Delivery Batches
+# PO action bar "Create RFP (New)" opens the batch-selection dialog (stage + tick batches).

@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "bc-browser": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@0.0.87",
+        "--browser", "msedge",
+        "--user-data-dir", "data/.pw-mcp-profile",
+        "--init-script", "src/bc_ai_testing/bc_ui/bc_helpers.js",
+        "--viewport-size", "1440x900",
+        "--output-dir", "data/screenshots/mcp"
+      ]
+    }
+  }
+}

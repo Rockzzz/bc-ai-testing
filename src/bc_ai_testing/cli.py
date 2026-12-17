@@ -9,6 +9,7 @@ import sys
 from getpass import getpass
 
 from bc_ai_testing import __version__
+from bc_ai_testing.bc_ui.cli import add_ui_parser, run_ui
 from bc_ai_testing.core.interactive_approval import InteractiveApprovalSession
 from bc_ai_testing.core.orchestrator import TestOrchestrator
 from bc_ai_testing.core.outcome_oracle import UnavailableOutcomeOracle
@@ -127,12 +128,17 @@ def build_parser() -> argparse.ArgumentParser:
     show_run = sub.add_parser("show-run", help="Show a run")
     show_run.add_argument("run_id")
 
+    add_ui_parser(sub)
+
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "ui":
+        return run_ui(args)
 
     if args.command == "secrets":
         store = CredentialStore()

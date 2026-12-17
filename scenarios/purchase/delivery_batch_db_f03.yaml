@@ -1,0 +1,63 @@
+id: purchase.delivery_batch.db_f03
+name: DB-F03 Delivery batch list against the batch cards
+description: >
+  Compare the delivery-batch list for 26KPO0505 with Batch 1 and Batch 2
+  cards and with Payment Stages. Figures are the live order from the
+  17 Dec read-only run, not the sample 100,000 order in the UAT document.
+area: purchase
+tags: [delivery-batch, uat, db-f03, playwright, readonly]
+version: "1.0"
+adapters: [playwright]
+preconditions:
+  - Sandbox FQ_08122026 / NEW MASQ-KSA
+  - 26KPO0505 is not recalculated or edited
+steps:
+  - id: list_and_cards
+    name: Read the batch list, both cards, and payment stages
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - {type: bc_open, page: delivery_batches, filter: {Document No.: 26KPO0505}}
+        - type: bc_read_grid
+          limit: 10
+          cols: [Batch No., Status, Lines, Quantity, Received, "Received %",
+                 Batch Value, Paid, Outstanding, Next Payment, Next Due]
+          expect:
+            - {where: {Batch No.: 1}, values: {Batch Value: 18854.99, Status: Active}}
+            - {where: {Batch No.: 2}, values: {Batch Value: 8924.37, Status: Active}}
+        - {type: bc_screenshot, name: f03-list}
+        - {type: bc_open, page: delivery_batch_card, filter: {Document No.: 26KPO0505, Batch No.: 1}}
+        - type: bc_read_grid
+          grid: Batch Lines
+          limit: 10
+          cols: [Line No., In This Batch, Received, Batch Amount]
+          expect:
+            - {where: {Line No.: 20000}, values: {Batch Amount: 17727.50}}
+            - {where: {Line No.: 30000}, values: {Batch Amount: 1127.49}}
+        - {type: bc_screenshot, name: f03-batch1}
+        - {type: bc_open, page: delivery_batch_card, filter: {Document No.: 26KPO0505, Batch No.: 2}}
+        - type: bc_read_grid
+          grid: Batch Lines
+          limit: 10
+          cols: [Line No., In This Batch, Received, Batch Amount]
+          expect:
+            - {where: {Line No.: 100000}, values: {Batch Amount: 8924.37, Received: 467}}
+        - {type: bc_screenshot, name: f03-batch2}
+        - {type: bc_open, page: payment_stages, filter: {Document No.: 26KPO0505}}
+        - type: bc_read_grid
+          limit: 10
+          cols: [Batch No., Stage, Batch Value, Paid Amount, Outstanding, Status]
+          expect:
+            - {where: {Batch No.: 1}, values: {Batch Value: 18854.99, Outstanding: 8924.37,
+                                               Status: Partially Paid}}
+            - {where: {Batch No.: 2}, values: {Batch Value: 8924.37, Outstanding: 0,
+                                               Status: Fully Paid}}
+        - {type: bc_screenshot, name: f03-stages}
+metadata:
+  modules: [Purchase, MASQ Delivery Batch]
+  uat_ids: [DB-F03]
+  po: 26KPO0505
+  defects_seen: [DB-002, DB-003]
+  changes_data: false

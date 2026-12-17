@@ -1,0 +1,78 @@
+id: inventory.item_list.uia_vs_api
+name: Item List raw-view names against the API
+description: >
+  Open the Item List for an existing item in the sandbox, in view mode, and
+  read Item No., Description and Inventory from the browser render widget's
+  UI Automation raw view. Compare those names with a Business Central API GET.
+  Read-only: no click, no typing, no screenshot sent to a model, no posting.
+area: inventory
+tags: [inventory, readonly, computer_use, uia]
+version: "1.0"
+adapters: [bc_api, computer_use]
+preconditions:
+  - Sandbox FQ_08122026 and company NEW MASQ-KSA (page titles show (NEWMKS))
+  - Existing item IT005662; no item is created
+  - Brave is installed and a person is already signed in
+  - The Item List title is "Items (NEWMKS) - Brave" and does not contain the item number
+  - TEST_ALLOW_POSTING, TEST_ALLOW_IRREVERSIBLE and TEST_ALLOW_DESTRUCTIVE remain false
+steps:
+  - id: read_item_api
+    name: Read the item through the API
+    adapter: bc_api
+    operation: query
+    evidence_level: business_outcome
+    requires_approval: false
+    description: Independent read of an existing item. Changes nothing.
+    params:
+      path: items
+      query:
+        $filter: "number eq 'IT005662'"
+        $select: number,displayName,inventory
+        $top: 1
+      save_as: item
+    assertions:
+      - name: item_number
+        path: value.0.number
+        operator: equals
+        expected: "IT005662"
+      - name: description_present
+        path: value.0.displayName
+        operator: exists
+      - name: inventory_present
+        path: value.0.inventory
+        operator: exists
+  - id: item_list_names
+    name: Item List names match the API
+    adapter: computer_use
+    operation: verify
+    evidence_level: ui_workflow
+    requires_approval: false
+    description: >
+      The list title identifies the browser and the company. The item number
+      is identified from the page names, then checked against the API.
+      cu_read_page does not start Freefall and does not capture a screenshot.
+    params:
+      actions:
+        - type: cu_open_url
+          page: item_list
+          filters: {"No.": "IT005662"}
+          wait_ms: 8000
+        - type: cu_window_title
+          company_marker: "(NEWMKS)"
+          expect_in_title: ["Items"]
+          bring_to_front: true
+          wait_ms: 20000
+        - type: cu_read_page
+          name: item_fields
+          record_from: item.value.0.number
+          fields:
+            - key: item_no
+              expected_from: item.value.0.number
+            - key: description
+              expected_from: item.value.0.displayName
+            - key: inventory
+              expected_from: item.value.0.inventory
+              numeric: true
+metadata:
+  read_only: true
+  creates_records: false

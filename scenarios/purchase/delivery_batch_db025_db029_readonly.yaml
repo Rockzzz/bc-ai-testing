@@ -1,0 +1,133 @@
+id: purchase.delivery_batch.db025_db029_readonly
+name: DB-025 and DB-029 current state, read-only
+description: >
+  Read the two defect orders in the sandbox and do not change them. DB-025 is
+  the invoiced-line price on 26KPO0505. DB-029 is the Batch 1 amount for line
+  80000 on 26KPO0492. The API steps record the sandbox response. Batch amount
+  and advance due are read from the web client, because those fields are not
+  on the standard purchase order API.
+area: purchase
+tags: [delivery-batch, readonly, db-025, db-029, playwright, bc-api, sandbox]
+version: "1.0"
+adapters: [bc_api, playwright]
+preconditions:
+  - Sandbox only (FQ_08122026 / NEW MASQ-KSA)
+  - Signed-in state from `bc-ai-testing ui login`
+  - No price change, no quantity change, no release, no posting
+steps:
+  - id: api_26kpo0505
+    name: API read of 26KPO0505
+    adapter: bc_api
+    operation: query
+    requires_approval: false
+    params:
+      path: purchaseOrders
+      query:
+        $filter: "number eq '26KPO0505'"
+        $select: number,status,currencyCode,vendorName
+        $expand: purchaseOrderLines($select=sequence,lineType,lineObjectNumber,description,quantity,directUnitCost,receivedQuantity,invoicedQuantity)
+        $top: 1
+    assertions:
+      - name: order_number
+        path: value.0.number
+        operator: equals
+        expected: "26KPO0505"
+      - name: order_status
+        path: value.0.status
+        operator: exists
+      - name: order_lines
+        path: value.0.purchaseOrderLines
+        operator: exists
+
+  - id: api_26kpo0492
+    name: API read of 26KPO0492
+    adapter: bc_api
+    operation: query
+    requires_approval: false
+    params:
+      path: purchaseOrders
+      query:
+        $filter: "number eq '26KPO0492'"
+        $select: number,status,currencyCode,vendorName
+        $expand: purchaseOrderLines($select=sequence,lineType,lineObjectNumber,description,quantity,directUnitCost,receivedQuantity,invoicedQuantity)
+        $top: 1
+    assertions:
+      - name: order_number
+        path: value.0.number
+        operator: equals
+        expected: "26KPO0492"
+      - name: order_status
+        path: value.0.status
+        operator: exists
+      - name: order_lines
+        path: value.0.purchaseOrderLines
+        operator: exists
+
+  - id: ui_26kpo0505
+    name: UI read of invoiced order 26KPO0505
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0505}}
+        - type: bc_read_fields
+          fields: [No., Status]
+          expect: {No.: 26KPO0505}
+        - type: bc_read_grid
+          grid: Lines
+          limit: 30
+          cols: [Line No., No., Quantity, Direct Unit Cost Excl. VAT,
+                 Line Amount Excl. VAT, Quantity Received, Quantity Invoiced,
+                 Delivery Batches, Location Code]
+        - {type: bc_screenshot, name: db025-po-lines}
+        - {type: bc_open, page: delivery_batches, filter: {Document No.: 26KPO0505}}
+        - type: bc_read_grid
+          limit: 20
+          cols: [Batch No., Status, Batch Value, Received Quantity]
+        - {type: bc_screenshot, name: db025-batches}
+        - {type: bc_open, page: payment_stages, filter: {Document No.: 26KPO0505}}
+        - type: bc_read_grid
+          limit: 20
+          cols: [Batch No., Stage, Batch Value, Amount Due, Paid Amount, Outstanding, Status]
+        - {type: bc_screenshot, name: db025-stages}
+
+  - id: ui_26kpo0492
+    name: UI read of batch-value order 26KPO0492
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0492}}
+        - type: bc_read_fields
+          fields: [No., Status]
+          expect: {No.: 26KPO0492}
+        - type: bc_read_grid
+          grid: Lines
+          limit: 30
+          cols: [Line No., No., Quantity, Direct Unit Cost Excl. VAT,
+                 Line Amount Excl. VAT, Delivery Batches, Location Code]
+        - {type: bc_screenshot, name: db029-po-lines}
+        - {type: bc_open, page: delivery_batch_card, filter: {Document No.: 26KPO0492, Batch No.: 1}}
+        - type: bc_read_fields
+          fields: [Batch No., Status, Document No.]
+        - type: bc_read_grid
+          grid: Batch Lines
+          limit: 30
+          cols: [Line No., No., In This Batch, Received, Batch Amount]
+        - {type: bc_screenshot, name: db029-batch1-lines}
+        - {type: bc_open, page: delivery_batches, filter: {Document No.: 26KPO0492}}
+        - type: bc_read_grid
+          limit: 20
+          cols: [Batch No., Status, Batch Value]
+        - {type: bc_screenshot, name: db029-batches}
+
+metadata:
+  modules: [Purchase, MASQ Delivery Batch]
+  uat_ids: [DB-025, DB-029]
+  po: [26KPO0505, 26KPO0492]
+  defects_seen: [DB-025, DB-029]
+  note: >
+    Read-only investigation. Do not change the invoiced price on 26KPO0505
+    and do not recalculate 26KPO0492 in this scenario.

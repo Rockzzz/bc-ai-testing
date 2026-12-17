@@ -59,7 +59,35 @@ POSTING_OPS = frozenset(
 )
 
 # UI actions that cannot change BC data
-READONLY_UI_ACTION_TYPES = frozenset({"screenshot", "wait_for", "expect_text", "wait"})
+READONLY_UI_ACTION_TYPES = frozenset(
+    {
+        "screenshot",
+        "wait_for",
+        "expect_text",
+        "wait",
+        # bc_* read-only actions (bc_ai_testing.bc_ui.actions.BC_READONLY_ACTIONS).
+        # Kept literal here so policy does not import the UI layer; a unit test keeps
+        # the two lists equal.
+        "bc_open",
+        "bc_page_info",
+        "bc_read_grid",
+        "bc_read_fields",
+        "bc_expect_dialog",
+        "bc_screenshot",
+        "bc_expand",
+        "bc_select_row",
+        # computer_use read-only actions (bc_ai_testing.adapters.freefall.CU_READONLY_ACTIONS).
+        # Observation and model questions only; a unit test keeps the two lists equal.
+        "cu_observe",
+        "cu_window_title",
+        "cu_open_url",
+        "cu_expect",
+        "cu_identify_page",
+        "cu_expect_no_dialog",
+        "cu_read_value",
+        "cu_read_page",
+    }
+)
 
 
 class PolicyEngine:

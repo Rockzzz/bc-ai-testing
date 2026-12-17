@@ -28,6 +28,9 @@ class AdapterType(StrEnum):
     AL_RUNNER = "al_runner"
     TEST_TOOLKIT = "test_toolkit"
     PLAYWRIGHT = "playwright"
+    # Read-only desktop observation through Freefall MCP (adapters/freefall).
+    # Off unless ENABLE_COMPUTER_USE=true.
+    COMPUTER_USE = "computer_use"
     COMPOSITE = "composite"
 
 

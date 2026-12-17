@@ -45,7 +45,8 @@ coverage.xml
 .vscode/
 *.swp
 *.swo
-.cursor/
+.cursor/*
+!.cursor/mcp.json
 
 # OS
 .DS_Store

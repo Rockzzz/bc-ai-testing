@@ -1,0 +1,39 @@
+id: purchase.delivery_batch.db_f01
+name: DB-F01 Purchase order header on a batch order
+description: >
+  Read the header of a released batch order. The UAT text asks for a released
+  order with three batches. 26KPO0505 is released and has two batches, which is
+  the released batch order available without creating a purchase order.
+  Stage percentage fields are read as well: DB-F01 says they are hidden.
+  On 17 Dec the three batch header captions were not on the page. Stage
+  Percentages and Key Dates were still in the page text (DB-001). The
+  identity checks below do not by themselves mean the UAT checklist passed.
+area: purchase
+tags: [delivery-batch, uat, db-f01, playwright, readonly]
+version: "1.0"
+adapters: [playwright]
+preconditions:
+  - Sandbox FQ_08122026 / NEW MASQ-KSA
+  - 26KPO0505 stays Released; this scenario does not reopen it
+steps:
+  - id: header
+    name: Read the batch-order header
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0505}}
+        - type: bc_read_fields
+          fields: [No., Status, Earliest ETR, Latest ETR, No. of Batches]
+          expect: {No.: 26KPO0505, Status: Released}
+        - type: bc_read_fields
+          fields: ["Advance %", "Before Shipment %", "On Arrival %", "Balance %",
+                   "Balance Payment Days"]
+        - {type: bc_screenshot, name: f01-header}
+metadata:
+  modules: [Purchase, MASQ Delivery Batch]
+  uat_ids: [DB-F01]
+  po: 26KPO0505
+  defects_seen: [DB-001]
+  changes_data: false

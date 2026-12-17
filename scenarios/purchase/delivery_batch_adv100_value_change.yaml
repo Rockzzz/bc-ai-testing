@@ -1,0 +1,96 @@
+id: purchase.delivery_batch.adv100_value_change
+name: 100% Advance, 2 batches - PO value change after one batch is paid
+description: >
+  Run 9 of the Delivery Batch UAT (16 Dec 2026), written as bc_* actions.
+  Two batches on 100% Advance, Batch 1 paid through an RFP. Raise the unit cost on a
+  Batch 1 line, check Batch 1 shows a top-up, then restore the price.
+  Uses an existing PO (do not create new POs in the shared sandbox). To reuse it on
+  another PO, change the PO number and line number in every step, and the expected
+  amounts. The read-only step can run on its own.
+area: purchase
+tags: [delivery-batch, payment-stages, advance, playwright, bc-ui, sandbox]
+version: "1.0"
+adapters: [playwright]
+preconditions:
+  - Sandbox only (FQ_08122026 / NEW MASQ-KSA); BC_WEB_CLIENT_URL points at it
+  - Signed-in browser state saved with `bc-ai-testing ui login`
+  - PO 26KPO0505 has 2 delivery batches, 100% Advance, Batch 1 paid, PO released
+  - Line 20000 is in Batch 1, Direct Unit Cost 17.50, quantity 1,013
+steps:
+  - id: inspect_baseline
+    name: Read PO and payment stages (read-only)
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0505}}
+        - type: bc_read_fields
+          fields: [Status, No.]
+          expect: {Status: Released}
+        - type: bc_read_grid
+          grid: Lines
+          cols: [Line No., No., Quantity, Direct Unit Cost Excl. VAT, Line Amount Excl. VAT,
+                 Delivery Batches]
+          expect:
+            - {where: {Line No.: 20000}, values: {Direct Unit Cost Excl. VAT: 17.50,
+                                                  Delivery Batches: Batch 1}}
+        - {type: bc_open, page: payment_stages, filter: {Document No.: 26KPO0505}}
+        - type: bc_read_grid
+          cols: [Batch No., Stage, Amount Due, Paid Amount, Outstanding, Status]
+          save_as: stages_before
+        - {type: bc_screenshot, name: stages-before}
+
+  - id: increase_price
+    name: Raise line 20000 to 20.00 and re-release
+    adapter: playwright
+    operation: ui_action
+    requires_approval: true
+    params:
+      actions:
+        - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0505}}
+        - {type: bc_action, name: Reopen}
+        - type: bc_set_cell
+          grid: Lines
+          key: {Line No.: 20000}
+          column: Direct Unit Cost Excl. VAT
+          value: 20
+        - {type: bc_action, name: Release}
+        - {type: bc_open, page: payment_stages, filter: {Document No.: 26KPO0505}}
+        - type: bc_read_grid
+          cols: [Batch No., Amount Due, Paid Amount, Outstanding, Status]
+          expect:
+            # Batch 1 value grows by 1,013 x 2.50 = 2,532.50; the stage must ask for it.
+            - {where: {Batch No.: 1}, values: {Status: Partially Paid}}
+        - {type: bc_screenshot, name: stages-after-increase}
+
+  - id: restore_price
+    name: Put line 20000 back to 17.50 and re-release
+    adapter: playwright
+    operation: ui_action
+    requires_approval: true
+    params:
+      actions:
+        - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0505}}
+        - {type: bc_action, name: Reopen}
+        - type: bc_set_cell
+          grid: Lines
+          key: {Line No.: 20000}
+          column: Direct Unit Cost Excl. VAT
+          value: 17.5
+        - {type: bc_action, name: Release}
+        - type: bc_read_grid
+          grid: Lines
+          cols: [Line No., Direct Unit Cost Excl. VAT]
+          expect:
+            - {where: {Line No.: 20000}, values: {Direct Unit Cost Excl. VAT: 17.50}}
+        - {type: bc_screenshot, name: po-restored}
+metadata:
+  modules: [Purchase, MASQ Delivery Batch]
+  uat_ids: []  # study outside the 62 UAT scenarios
+  po: 26KPO0505
+  uat_run: "Run 9, data/reports/uat-delivery-batch-2026-12-16.md"
+  defects_seen: [DB-020, DB-021, DB-022, DB-025]
+  note: >
+    No step posts, so TEST_ALLOW_POSTING can stay false. Reopen/Release and the price
+    edits are mutating and go through approval and the write permit.

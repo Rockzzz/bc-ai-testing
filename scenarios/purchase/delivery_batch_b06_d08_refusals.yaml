@@ -1,0 +1,64 @@
+id: purchase.delivery_batch.b06_d08_refusals
+name: Released batch guards - ETR cannot be cleared (DB-B06), received quantity cannot move (DB-D08)
+description: >
+  Two checks that BC must refuse, so no data changes when they pass. Run 12 of the
+  Delivery Batch UAT (17 Dec 2026). Uses existing PO 26KPO0505: Released, Batch 2 fully
+  received. On another PO change the PO number, batch numbers and line number.
+area: purchase
+tags: [delivery-batch, etr, move-to-batch, playwright, bc-ui, sandbox, regression]
+version: "1.0"
+adapters: [playwright]
+preconditions:
+  - Sandbox only; signed-in state saved with `bc-ai-testing ui login`
+  - PO 26KPO0505 is Released; Batch 1 has an ETR
+  - Batch 2 line 100000 is fully received (Received = In This Batch)
+steps:
+  - id: db_b06_clear_etr_refused
+    name: DB-B06 Change ETR with an empty New ETR and a reason is refused
+    adapter: playwright
+    operation: ui_action
+    requires_approval: true   # opens and confirms a dialog; refused when the guard works
+    params:
+      actions:
+        - {type: bc_open, page: delivery_batch_card, filter: {Document No.: 26KPO0505, Batch No.: 1}}
+        - {type: bc_read_fields, fields: [ETR, Original ETR], save_as: etr_before}
+        - {type: bc_action, name: Change ETR}
+        - {type: bc_set_field, field: New ETR, value: ""}
+        - {type: bc_set_field, field: Reason Code, value: Supplier Delay}
+        - {type: bc_set_field, field: Comment, value: "UAT DB-B06 regression"}
+        - {type: bc_dialog, button: OK}
+        - {type: bc_expect_dialog, contains: "Enter the new ETR"}
+        - {type: bc_screenshot, name: b06-refused}
+        - {type: bc_dialog, button: OK, expect_text: "Enter the new ETR"}   # close the error
+        - {type: bc_dialog, button: Cancel}                                  # close Change ETR
+        - {type: bc_open, page: delivery_batch_card, filter: {Document No.: 26KPO0505, Batch No.: 1}}
+        - type: bc_read_fields
+          fields: [ETR, Original ETR]
+          expect: {ETR: 10/01/2027, Original ETR: 10/01/2027}
+
+  - id: db_d08_received_qty_not_movable
+    name: DB-D08 Move to Batch on a fully received line offers Movable Quantity 0
+    adapter: playwright
+    operation: ui_action
+    requires_approval: true   # opens the Move dialog; cancelled, nothing moves
+    params:
+      actions:
+        - {type: bc_open, page: delivery_batch_card, filter: {Document No.: 26KPO0505, Batch No.: 2}}
+        - {type: bc_select_row, grid: Batch Lines, key: {Line No.: 100000}}
+        - type: bc_read_grid
+          grid: Batch Lines
+          cols: [Line No., In This Batch, Received, Remaining]
+          expect: [{where: {Line No.: 100000}, values: {Remaining: 0}}]
+        - {type: bc_action, name: Move to Batch}
+        - {type: bc_expect_dialog, contains: "Movable Quantity 0"}
+        - {type: bc_screenshot, name: d08-movable-zero}
+        - {type: bc_dialog, button: Cancel}
+metadata:
+  modules: [Purchase, MASQ Delivery Batch]
+  uat_ids: [DB-B06, DB-D08]
+  po: 26KPO0505
+  defects_seen: []
+  uat_run: "Run 12, data/reports/uat-delivery-batch-2026-12-16.md"
+  note: >
+    Both steps are refusals. If either guard fails, the step stops at the failed
+    expectation; check the batch and restore the ETR / quantities by hand.

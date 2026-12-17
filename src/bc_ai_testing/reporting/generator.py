@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from bc_ai_testing.core.hybrid_verdict import hybrid_verdict
 from bc_ai_testing.models.execution import TestRun
 from bc_ai_testing.models.plan import TestPlan
 from bc_ai_testing.models.verification import VerificationReport
@@ -32,6 +33,7 @@ class ReportGenerator:
                     "plan": plan.model_dump(mode="json"),
                     "run": run.model_dump(mode="json"),
                     "verification": verification.model_dump(mode="json"),
+                    "hybrid_verdict": hybrid_verdict(plan.steps, run.step_results),
                 },
                 indent=2,
             ),
@@ -69,9 +71,16 @@ class ReportGenerator:
             f"- Business verification partial: {partial}",
             f"- Business verification absent: {absent}",
             "",
-            "## Steps",
-            "",
         ]
+        hybrid = hybrid_verdict(plan.steps, run.step_results)
+        if hybrid["layers"]:
+            lines.extend(["## Verification Layers", ""])
+            lines.append(f"- Verdict: {', '.join(f'`{label}`' for label in hybrid['labels'])}")
+            for layer, verdict in hybrid["layers"].items():
+                lines.append(f"- {layer.upper()}: `{verdict}`")
+            lines.append("- A UI pass is evidence only; it is not a business pass.")
+            lines.append("")
+        lines.extend(["## Steps", ""])
         for step in run.step_results:
             lines.append(f"### {step.name} (`{step.step_id}`)")
             lines.append(f"- Status: `{step.status.value}`")

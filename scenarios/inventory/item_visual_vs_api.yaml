@@ -1,0 +1,86 @@
+id: inventory.item.visual_vs_api
+name: Item inventory, visual check against the API (Freefall, read-only)
+description: >
+  Read an existing item's inventory through the Business Central API, open its
+  Item Card in the sandbox in view mode, and ask Freefall whether the Inventory
+  field on screen shows the API value. Read-only: nothing is clicked, typed,
+  created or posted. The visual check is UI-layer evidence only; the API read
+  is the business truth. Needs ENABLE_COMPUTER_USE=true, Freefall installed
+  and configured, a person signed in to BC, and COMPUTER_USE_MODEL_EGRESS
+  approved ('local' or 'cloud'). With egress 'none' the visual checks are
+  BLOCKED by design.
+area: inventory
+tags: [inventory, readonly, computer_use, freefall, hybrid]
+version: "1.1"
+adapters: [bc_api, computer_use]
+preconditions:
+  - Sandbox FQ_08122026 and company NEW MASQ-KSA (page titles show (NEWMKS))
+  - Existing item IT005662; no item is created
+  - Freefall running in dry-run or guide mode; no desktop actions
+  - Model egress approved separately; not approved as of 16 Dec 2026
+  - TEST_ALLOW_POSTING, TEST_ALLOW_IRREVERSIBLE and TEST_ALLOW_DESTRUCTIVE remain false
+steps:
+  - id: read_item_api
+    name: Read the item through the API
+    adapter: bc_api
+    operation: query
+    evidence_level: business_outcome
+    requires_approval: false
+    description: Independent read of an existing item. Changes nothing.
+    params:
+      path: items
+      query:
+        $filter: "number eq 'IT005662'"
+        $select: number,displayName,inventory
+        $top: 1
+      save_as: item
+    assertions:
+      - name: item_number
+        path: value.0.number
+        operator: equals
+        expected: "IT005662"
+      - name: inventory_present
+        path: value.0.inventory
+        operator: exists
+  - id: item_card_visual
+    name: Item Card window matches the API item
+    adapter: computer_use
+    operation: verify
+    evidence_level: ui_workflow
+    requires_approval: false
+    description: >
+      Opens the Item Card for the item, in view mode. The Item List title is
+      "Items (NEWMKS) - Brave" and does not name the item, so it is not
+      accepted as evidence of IT005662. The card title contains the item
+      number and (NEWMKS). The capture is saved only after that browser hwnd
+      is the foreground window, re-read via Win32. Inventory on the card may
+      sit below the fold; this step does not scroll. cu_read_value needs a
+      verified local vision model; without one, run with --observe-only and
+      record a reading with scripts/freefall_live_readonly.py compare.
+      Screenshots stay under data/screenshots/freefall/.
+    params:
+      actions:
+        - type: cu_open_url
+          page: item_card
+          filters: {"No.": "IT005662"}
+          wait_ms: 8000
+        - type: cu_window_title
+          company_marker: "(NEWMKS)"
+          expect_in_title: ["IT005662"]
+          bring_to_front: true
+          wait_ms: 20000
+        - type: cu_read_value
+          name: inventory_matches_api
+          field: Inventory
+          expected_from: item.value.0.inventory
+          decimal_separator: "."
+          tolerance: 0
+        - type: cu_observe
+          name: final_evidence
+metadata:
+  modules: [Inventory]
+  existing_records_only: true
+  forbids_create: true
+  forbids_posting: true
+  ui_engine: freefall
+  ui_reader: local_vision_or_recorded_reading

@@ -71,6 +71,15 @@ class ExecutionEngine:
         if self._settings.enable_al_runner and AdapterType.AL_RUNNER.value not in self._engines:
             runner = AlRunnerAdapter(settings=self._settings, safety_gate=self._safety_gate)
             self._engines[AdapterType.AL_RUNNER.value] = runner
+        if (
+            self._settings.enable_computer_use
+            and AdapterType.COMPUTER_USE.value not in self._engines
+        ):
+            from bc_ai_testing.adapters.freefall.adapter import FreefallAdapter
+
+            self._engines[AdapterType.COMPUTER_USE.value] = FreefallAdapter(
+                settings=self._settings, safety_gate=self._safety_gate
+            )
 
     async def execute(self, plan: TestPlan) -> ExecutionResult:
         context = AdapterContext(plan=plan)
@@ -171,6 +180,18 @@ class ExecutionEngine:
                 message = running.error
                 break
 
+            if adapter_result.output.get("blocked") is True and not adapter_result.success:
+                # The adapter refused to run safely (wrong mode, unverified screen,
+                # unexpected dialog, disabled engine). Not a failure and not a pass.
+                running.status = StepResultStatus.BLOCKED
+                running.engine_status = "blocked"
+                running.business_verification = "absent"
+                running.error = adapter_result.error or "Step blocked by the adapter"
+                step_results.append(running)
+                overall = TestRunStatus.BLOCKED
+                message = running.error
+                break
+
             planned = adapter_result.output.get("mode") == "planned"
             if adapter_result.disposition == ExecutionDisposition.NOT_RUN or planned:
                 running.status = StepResultStatus.NOT_RUN
@@ -255,6 +276,8 @@ def _status_from_steps(steps: list[StepResult]) -> TestRunStatus:
     if not steps:
         return TestRunStatus.NOT_RUN
     statuses = [step.status for step in steps]
+    if any(status == StepResultStatus.BLOCKED for status in statuses):
+        return TestRunStatus.BLOCKED
     if any(status in {StepResultStatus.FAILED, StepResultStatus.ERROR} for status in statuses):
         return TestRunStatus.FAILED
     if any(status == StepResultStatus.NOT_RUN for status in statuses):

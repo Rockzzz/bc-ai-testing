@@ -51,6 +51,7 @@ bc-ai-testing/
 │   ├── mcp_server/          # MCP stdio server + tools
 │   ├── core/                # orchestrator, approval, execution, verification, policy
 │   ├── adapters/            # bc_api, al_test, playwright
+│   ├── bc_ui/               # BC web client kit: __bc JS helper, Playwright BCPage, bc_* actions
 │   ├── scenarios/           # registry + YAML/JSON loader
 │   ├── storage/             # SQLite persistence
 │   ├── reporting/           # Markdown/JSON reports
@@ -58,6 +59,7 @@ bc-ai-testing/
 │   ├── config/              # settings
 │   └── models/              # Pydantic models
 ├── scenarios/               # Bundled multi-area scenario definitions
+├── knowledge/               # BC UI playbook, lessons log, sandbox test data (read before UI work)
 ├── config/                  # default.yaml + MCP client snippets
 ├── desktop/                 # Future PySide6 approval UI
 ├── tests/                   # pytest
@@ -77,6 +79,33 @@ bc-ai-testing/
 | `execute_test_plan` | Run only after approvals |
 | `get_test_run` / `list_test_runs` | History + verification |
 | `reload_scenarios` | Hot-reload YAML/JSON |
+
+## Testing through the BC web client
+
+Agents start at [AGENTS.md](AGENTS.md). The kit has three parts:
+
+- **`knowledge/`**: how to drive BC ([playbook](knowledge/bc-ui-playbook.md)), a log of
+  every quirk that cost a retry ([lessons](knowledge/bc-lessons.md)), and known sandbox records.
+- **`window.__bc`**: one JavaScript helper that reads BC grids, fields, dialogs and errors
+  as small JSON. Any browser tool can use it: `bc-ai-testing ui js` prints it for pasting.
+  Playwright injects it automatically.
+- **`bc_*` scenario actions**: Playwright steps written as data, for example:
+
+```yaml
+- {type: bc_open, page: payment_stages, filter: {Document No.: 26KPO0505}}
+- {type: bc_read_grid, cols: [Batch No., Paid Amount, Status],
+   expect: [{where: {Batch No.: 2}, values: {Status: Fully Paid}}]}
+- {type: bc_set_cell, grid: Lines, key: {Line No.: 20000}, column: Direct Unit Cost Excl. VAT, value: 20}
+```
+
+```powershell
+bc-ai-testing ui login                                  # sign in once, saves data/.auth state
+bc-ai-testing ui url purchase_order -f "No.=26KPO0505"  # filtered page URL
+bc-ai-testing ui pages                                  # page aliases
+```
+
+Read-only `bc_*` actions run without approval. Changes need approval and a write
+permit. Posting also needs `TEST_ALLOW_POSTING=true`.
 
 ## Approval policy
 

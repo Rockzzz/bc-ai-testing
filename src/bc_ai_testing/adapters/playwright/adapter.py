@@ -6,7 +6,12 @@ import time
 from pathlib import Path
 from typing import Any
 
-from bc_ai_testing.adapters.base import AdapterContext, AdapterResult, BaseAdapter, ExecutionDisposition
+from bc_ai_testing.adapters.base import (
+    AdapterContext,
+    AdapterResult,
+    BaseAdapter,
+    ExecutionDisposition,
+)
 from bc_ai_testing.config.settings import Settings, get_settings
 from bc_ai_testing.core.blocked_scenarios import BLOCKED_SCENARIO_IDS, BLOCKED_SCENARIO_REASON
 from bc_ai_testing.core.policy_engine import PolicyEngine
@@ -14,6 +19,9 @@ from bc_ai_testing.core.safety_gate import SafetyGate
 from bc_ai_testing.core.write_permit import current_mutating_permit, require_write_permit
 from bc_ai_testing.models.plan import TestPlanStep
 from bc_ai_testing.models.scenario import AdapterType
+
+# BC is cramped at 1280x720 (FactBox hides columns); this size matches a laptop screen.
+VIEWPORT = {"width": 1440, "height": 900}
 
 
 class PlaywrightAdapter(BaseAdapter):
@@ -46,6 +54,21 @@ class PlaywrightAdapter(BaseAdapter):
         actions = params.get("actions") or []
         if not isinstance(actions, list):
             return AdapterResult(success=False, error="'actions' must be a list")
+
+        from bc_ai_testing.bc_ui.actions import BC_ACTIONS, posting_actions
+
+        uses_bc = any(
+            isinstance(a, dict) and str(a.get("type", "")).lower() in BC_ACTIONS for a in actions
+        )
+        posts = posting_actions(actions)
+        if posts and not self._settings.test_allow_posting:
+            return AdapterResult(
+                success=False,
+                error=(
+                    f"step posts in BC ({', '.join(posts)}) but TEST_ALLOW_POSTING is false; "
+                    "a person must enable posting for this run"
+                ),
+            )
 
         intent = self._build_intent(step, context, params, playwright_page_url=url)
         # Fail closed on missing gate before optional Playwright import (P0.3)
@@ -85,7 +108,25 @@ class PlaywrightAdapter(BaseAdapter):
                     )
                     phase_timings_ms["browser_launch_ms"] = _elapsed_ms(started)
                     started = time.perf_counter()
-                    page = await browser.new_page(viewport={"width": 1280, "height": 720})
+                    page_kwargs: dict[str, Any] = {"viewport": dict(VIEWPORT)}
+                    bc_page: Any = None
+                    if uses_bc:
+                        from bc_ai_testing.bc_ui.auth import usable_state
+
+                        state = usable_state(self._settings)
+                        if state is not None:
+                            # Cookies from `bc-ai-testing ui login`, keyed to this
+                            # tenant/environment/company only.
+                            page_kwargs["storage_state"] = str(state)
+                    page = await browser.new_page(**page_kwargs)
+                    if uses_bc:
+                        from bc_ai_testing.bc_ui.client import BCPage
+
+                        await BCPage.install(page)
+                        bc_page = BCPage(
+                            page,
+                            str(params.get("base_url") or self._settings.bc_web_client_url or url),
+                        )
                     phase_timings_ms["new_page_ms"] = _elapsed_ms(started)
                     started = time.perf_counter()
                     await page.goto(url, wait_until="domcontentloaded")
@@ -111,11 +152,28 @@ class PlaywrightAdapter(BaseAdapter):
                         )
 
                     observed: dict[str, Any] = {"url": url, "action_results": []}
+                    saved: dict[str, Any] = {}
                     actions_ms = 0
                     screenshot_ms = 0
                     for index, action in enumerate(actions):
                         if not isinstance(action, dict):
                             raise ValueError(f"action[{index}] must be an object")
+                        kind = str(action.get("type", "")).lower()
+                        if kind in BC_ACTIONS:
+                            result = await self._run_bc_action(
+                                bc_page, action, screenshot_dir, step.id, index, saved
+                            )
+                            if result.get("screenshot"):
+                                screenshots.append(result["screenshot"])
+                            if not result.get("ok"):
+                                observed["action_results"].append(result)
+                                observed["saved"] = saved
+                                raise AssertionError(
+                                    f"action[{index}] {kind}: {result.get('error')}"
+                                )
+                            observed["action_results"].append(result)
+                            actions_ms += int(result.get("duration_ms") or 0)
+                            continue
                         result = await self._run_action(
                             page, action, screenshot_dir, step.id, index
                         )
@@ -129,6 +187,8 @@ class PlaywrightAdapter(BaseAdapter):
                     phase_timings_ms["actions_ms"] = actions_ms
                     phase_timings_ms["screenshot_ms"] = screenshot_ms
 
+                    if saved:
+                        observed["saved"] = saved
                     observed["final_url"] = page.url
                     started = time.perf_counter()
                     await browser.close()
@@ -150,12 +210,47 @@ class PlaywrightAdapter(BaseAdapter):
                 phase_timings_ms=phase_timings_ms,
             )
         except Exception as exc:  # noqa: BLE001
+            # Keep what ran before the failure: reports need expected vs actual.
+            partial = locals().get("observed")
             return AdapterResult(
                 success=False,
                 error=str(exc),
+                output=partial if isinstance(partial, dict) else {},
                 screenshots=screenshots,
                 phase_timings_ms=phase_timings_ms,
             )
+
+    async def _run_bc_action(
+        self,
+        bc_page: Any,
+        action: dict[str, Any],
+        screenshot_dir: Path,
+        step_id: str,
+        index: int,
+        saved: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Run one bc_* action. Never raises: failures come back as ok=False with a screenshot."""
+        from bc_ai_testing.bc_ui.actions import run_bc_action
+
+        started = time.perf_counter()
+        try:
+            result = await run_bc_action(
+                bc_page, action, screenshot_dir=screenshot_dir, step_id=step_id, index=index,
+                saved=saved,
+            )
+            result["ok"] = True
+        except Exception as exc:  # noqa: BLE001 - reported on the result
+            result = {"type": str(action.get("type", "")).lower(), "ok": False, "error": str(exc)}
+            if getattr(exc, "checks", None):
+                result["checks"] = exc.checks
+            try:
+                shot = screenshot_dir / f"{step_id}_{index:02d}_FAILED.png"
+                result["screenshot"] = await bc_page.screenshot(shot)
+                result["page"] = await bc_page.info()
+            except Exception:  # noqa: BLE001 - best effort evidence
+                pass
+        result["duration_ms"] = max(0, int((time.perf_counter() - started) * 1000))
+        return result
 
     async def _run_action(
         self,

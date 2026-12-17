@@ -79,7 +79,7 @@ Documentation = "https://github.com/example/bc-ai-testing#readme"
 where = ["src"]
 
 [tool.setuptools.package-data]
-bc_ai_testing = ["py.typed"]
+bc_ai_testing = ["py.typed", "bc_ui/*.js", "bc_ui/*.yaml"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

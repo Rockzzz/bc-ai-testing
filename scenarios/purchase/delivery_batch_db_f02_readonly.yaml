@@ -1,0 +1,40 @@
+id: purchase.delivery_batch.db_f02_readonly
+name: DB-F02 Upcoming payments, read-only half
+description: >
+  DB-F02 step 1 reads upcoming payments. Step 2 makes a stage overdue and pays
+  it. That step posts, so it is not in this scenario. Headless runs read the
+  Payment Stages page, because the order FactBox can still be empty when the
+  page first opens.
+area: purchase
+tags: [delivery-batch, uat, db-f02, playwright, readonly]
+version: "1.0"
+adapters: [playwright]
+preconditions:
+  - Sandbox FQ_08122026 / NEW MASQ-KSA
+  - No ETR change and no payment
+steps:
+  - id: read_stages
+    name: Read payment stages for 26KPO0505
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0505}}
+        - type: bc_read_grid
+          grid: Upcoming Payments
+          limit: 20
+        - {type: bc_screenshot, name: f02-factbox}
+        - {type: bc_open, page: payment_stages, filter: {Document No.: 26KPO0505}}
+        - type: bc_read_grid
+          limit: 20
+          cols: [Batch No., Stage, Batch Value, Amount Due, Paid Amount,
+                 Outstanding, Status, Due Date]
+        - {type: bc_screenshot, name: f02-stages}
+metadata:
+  modules: [Purchase, MASQ Delivery Batch]
+  uat_ids: [DB-F02]
+  po: 26KPO0505
+  defects_seen: [DB-002]
+  changes_data: false
+  not_in_this_run: "Step 2, make a stage overdue and pay it, is posting and is not authorized."
