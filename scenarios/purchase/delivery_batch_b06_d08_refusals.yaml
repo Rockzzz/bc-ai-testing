@@ -58,6 +58,9 @@ metadata:
   uat_ids: [DB-B06, DB-D08]
   po: 26KPO0505
   defects_seen: []
+  uat_checklist:
+    - {item: "DB-B06: Refused, the batch ETR cannot be cleared after release", step: db_b06_clear_etr_refused}
+    - {item: "DB-D08: Refused or Movable = 0, the rest is already received", step: db_d08_received_qty_not_movable}
   uat_run: "Run 12, data/reports/uat-delivery-batch-2026-12-16.md"
   note: >
     Both steps are refusals. If either guard fails, the step stops at the failed

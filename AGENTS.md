@@ -39,7 +39,10 @@ the RFP flow. Then skim the table in `knowledge/bc-lessons.md`.
   (`DB-B06-20261217-001`), UAT IDs, PO, sandbox, step timings, expected vs actual
   (including API assertions that actually ran), screenshots copied into that run's
   folder, defects, and PASS / FAIL / INCOMPLETE / NOT RUN. Put `uat_ids`, `po` and
-  `defects_seen` in the scenario `metadata`.
+  `defects_seen` in the scenario `metadata`, plus `uat_checklist`: each expected-result
+  line of the UAT document, mapped to the step that asserts it or marked `not_checked`.
+  PASS needs every line checked; otherwise the run is INCOMPLETE. Never let a run pass
+  on identity checks (No., Status) while the business rule is unchecked.
 - Open records by URL with a filter: `bc-ai-testing ui url <alias|page> -f "No.=X"`.
 - Read data as JSON through the helper (`bc-ai-testing ui js`, paste once per page load).
   Don't read numbers off screenshots.

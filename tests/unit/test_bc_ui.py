@@ -75,8 +75,21 @@ def test_page_registry_aliases() -> None:
 # ---------------------------------------------------------------- JS helper
 def test_js_helper_exports_api() -> None:
     src = helpers_js()
-    for name in ("page", "grid", "grids", "field", "fields", "dialogs", "errors", "actions",
-                 "cell", "cellPoint", "markCell", "markField", "clearMarks"):
+    for name in (
+        "page",
+        "grid",
+        "grids",
+        "field",
+        "fields",
+        "dialogs",
+        "errors",
+        "actions",
+        "cell",
+        "cellPoint",
+        "markCell",
+        "markField",
+        "clearMarks",
+    ):
         assert f"    {name}," in src, name
     mini = helpers_js_min()
     assert "window.__bc" in mini and "/*" not in mini
@@ -89,7 +102,11 @@ def test_js_helper_parses(variant: str) -> None:
     code = helpers_js() if variant == "full" else helpers_js_min()
     proc = subprocess.run(
         ["node", "-e", "new Function(require('fs').readFileSync(0, 'utf8'))"],
-        input=code, capture_output=True, text=True, timeout=30, check=False,
+        input=code,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr
 
@@ -103,8 +120,13 @@ def test_readonly_bc_actions_match_policy_allowlist() -> None:
 
 def test_policy_classifies_bc_steps() -> None:
     policy = PolicyEngine(_settings())
-    reads = {"actions": [{"type": "bc_open", "page": 50}, {"type": "bc_read_grid"},
-                         {"type": "bc_screenshot"}]}
+    reads = {
+        "actions": [
+            {"type": "bc_open", "page": 50},
+            {"type": "bc_read_grid"},
+            {"type": "bc_screenshot"},
+        ]
+    }
     assert policy.step_is_mutating(OperationKind.UI_ACTION, reads) is False
     for kind in BC_MUTATING_ACTIONS:
         params = {"actions": [{"type": "bc_open", "page": 50}, {"type": kind}]}
@@ -135,13 +157,20 @@ def test_values_match_numbers_and_text() -> None:
 
 
 def test_check_grid_and_fields() -> None:
-    rows = [{"Batch No.": "1", "Status": "Partially Paid", "Outstanding": "8,924.37"},
-            {"Batch No.": "2", "Status": "Fully Paid", "Outstanding": "0.00"}]
+    rows = [
+        {"Batch No.": "1", "Status": "Partially Paid", "Outstanding": "8,924.37"},
+        {"Batch No.": "2", "Status": "Fully Paid", "Outstanding": "0.00"},
+    ]
     ok = [{"where": {"Batch No.": 2}, "values": {"Status": "Fully Paid", "Outstanding": 0}}]
     assert check_grid(rows, ok) == []
-    bad = check_grid(rows, [{"where": {"Batch No.": 1}, "values": {"Status": "Fully Paid"}},
-                            {"where": {"Batch No.": 3}},
-                            {"where": {}, "count": 3}])
+    bad = check_grid(
+        rows,
+        [
+            {"where": {"Batch No.": 1}, "values": {"Status": "Fully Paid"}},
+            {"where": {"Batch No.": 3}},
+            {"where": {}, "count": 3},
+        ],
+    )
     assert len(bad) == 3 and "expected 'Fully Paid'" in bad[0]
     assert check_fields({"Status": "Released"}, {"Status": "Released"}) == []
     assert check_fields({"Status": "Open"}, {"Status": "Released", "Missing": 1})
@@ -192,8 +221,9 @@ class FakeBC:
 
 
 async def _run(bc: FakeBC, action: dict[str, Any], saved: dict[str, Any] | None = None) -> Any:
-    return await run_bc_action(bc, action, screenshot_dir=Path("shots"), step_id="s", index=1,
-                               saved=saved)
+    return await run_bc_action(
+        bc, action, screenshot_dir=Path("shots"), step_id="s", index=1, saved=saved
+    )
 
 
 @pytest.mark.asyncio
@@ -204,18 +234,26 @@ async def test_run_bc_action_read_and_expect() -> None:
     assert res["grids"] == ["Lines (3)"]
 
     saved: dict[str, Any] = {}
-    action = {"type": "bc_read_grid", "save_as": "stages",
-              "expect": [{"where": {"Batch No.": 1}, "values": {"Status": "Fully Paid"}}]}
+    action = {
+        "type": "bc_read_grid",
+        "save_as": "stages",
+        "expect": [{"where": {"Batch No.": 1}, "values": {"Status": "Fully Paid"}}],
+    }
     await _run(bc, action, saved)
     assert saved["stages"]["rows"][0]["Status"] == "Fully Paid"
 
     with pytest.raises(AssertionError, match="expected 'Partially Paid'"):
-        await _run(bc, {"type": "bc_read_grid",
-                        "expect": [{"where": {"Batch No.": 1},
-                                    "values": {"Status": "Partially Paid"}}]})
+        await _run(
+            bc,
+            {
+                "type": "bc_read_grid",
+                "expect": [{"where": {"Batch No.": 1}, "values": {"Status": "Partially Paid"}}],
+            },
+        )
     with pytest.raises(AssertionError):
-        await _run(bc, {"type": "bc_read_fields", "fields": ["Status"],
-                        "expect": {"Status": "Open"}})
+        await _run(
+            bc, {"type": "bc_read_fields", "fields": ["Status"], "expect": {"Status": "Open"}}
+        )
     await _run(bc, {"type": "bc_expect_dialog", "contains": "post the journal"})
     shot = await _run(bc, {"type": "bc_screenshot", "name": "stages after/increase"})
     assert shot["screenshot"].endswith("s_01_stages-after-increase.png")
@@ -224,14 +262,23 @@ async def test_run_bc_action_read_and_expect() -> None:
 @pytest.mark.asyncio
 async def test_run_bc_action_mutations() -> None:
     bc = FakeBC()
-    res = await _run(bc, {"type": "bc_set_cell", "grid": "Lines", "key": {"Line No.": 20000},
-                          "column": "Direct Unit Cost Excl. VAT", "value": 20})
-    assert bc.calls[-1] == ("set_cell", ("Lines", "Line No.", 20000,
-                                         "Direct Unit Cost Excl. VAT", 20))
+    res = await _run(
+        bc,
+        {
+            "type": "bc_set_cell",
+            "grid": "Lines",
+            "key": {"Line No.": 20000},
+            "column": "Direct Unit Cost Excl. VAT",
+            "value": 20,
+        },
+    )
+    assert bc.calls[-1] == (
+        "set_cell",
+        ("Lines", "Line No.", 20000, "Direct Unit Cost Excl. VAT", 20),
+    )
     assert res["after"] == "20.00"
     with pytest.raises(ValueError, match="exactly one column"):
-        await _run(bc, {"type": "bc_set_cell", "key": {"a": 1, "b": 2}, "column": "c",
-                        "value": 1})
+        await _run(bc, {"type": "bc_set_cell", "key": {"a": 1, "b": 2}, "column": "c", "value": 1})
     with pytest.raises(ValueError, match="unknown bc action"):
         await _run(bc, {"type": "bc_fly"})
 
@@ -277,9 +324,14 @@ def test_example_scenario_loads_and_classifies() -> None:
 
 
 def _step(actions: list[dict[str, Any]]) -> tuple[TestPlanStep, AdapterContext]:
-    step = TestPlanStep(id="ui", name="bc", adapter=AdapterType.PLAYWRIGHT,
-                        operation=OperationKind.UI_ACTION, requires_approval=False,
-                        params={"actions": actions})
+    step = TestPlanStep(
+        id="ui",
+        name="bc",
+        adapter=AdapterType.PLAYWRIGHT,
+        operation=OperationKind.UI_ACTION,
+        requires_approval=False,
+        params={"actions": actions},
+    )
     plan = TestPlan(title="t", objective="o", natural_language_request="r", steps=[step])
     return step, AdapterContext(plan=plan)
 
@@ -372,8 +424,9 @@ async def test_ui_run_executes_only_readonly_steps(tmp_path: Path, monkeypatch, 
     from bc_ai_testing.bc_ui import cli as ui_cli
 
     settings = _settings(data_dir=tmp_path, bc_web_client_url=BASE)
-    assert await ui_cli._run_readonly(settings, "purchase.delivery_batch.adv100_value_change",
-                                      []) == 2  # no sign-in saved yet
+    assert (
+        await ui_cli._run_readonly(settings, "purchase.delivery_batch.adv100_value_change", []) == 2
+    )  # no sign-in saved yet
     path = state_path(settings)
     path.parent.mkdir(parents=True)
     path.write_text("{}", "utf-8")
@@ -385,8 +438,12 @@ async def test_ui_run_executes_only_readonly_steps(tmp_path: Path, monkeypatch, 
         from bc_ai_testing.adapters.base import AdapterResult
 
         ran.append(step.id)
-        return AdapterResult(success=True, output={"action_results": [
-            {"type": "bc_open", "ok": True, "duration_ms": 5, "title": "PO"}]})
+        return AdapterResult(
+            success=True,
+            output={
+                "action_results": [{"type": "bc_open", "ok": True, "duration_ms": 5, "title": "PO"}]
+            },
+        )
 
     monkeypatch.setattr(PlaywrightAdapter, "execute", fake_execute)
     monkeypatch.chdir(REPO)
@@ -411,13 +468,19 @@ async def test_expand_and_select_row_actions() -> None:
     bc = FakeBC()
     res = await _run(bc, {"type": "bc_expand", "section": "Batch Lines"})
     assert res["expanded"] is True and bc.calls[-1] == ("expand", ("Batch Lines",))
-    res = await _run(bc, {"type": "bc_select_row", "grid": "Batch Lines",
-                          "key": {"Line No.": 100000}})
+    res = await _run(
+        bc, {"type": "bc_select_row", "grid": "Batch Lines", "key": {"Line No.": 100000}}
+    )
     assert bc.calls[-1] == ("select_row", ("Batch Lines", "Line No.", 100000))
     assert res["row"] == "Line No.=100000"
     policy = PolicyEngine(_settings())
-    params = {"actions": [{"type": "bc_open", "page": 70724}, {"type": "bc_expand"},
-                          {"type": "bc_select_row"}]}
+    params = {
+        "actions": [
+            {"type": "bc_open", "page": 70724},
+            {"type": "bc_expand"},
+            {"type": "bc_select_row"},
+        ]
+    }
     assert policy.step_is_mutating(OperationKind.UI_ACTION, params) is False
 
 
@@ -437,8 +500,10 @@ def test_refusal_scenario_loads() -> None:
     scenario = ScenarioLoader().load_file(
         REPO / "scenarios/purchase/delivery_batch_b06_d08_refusals.yaml"
     )
-    assert [s.id for s in scenario.steps] == ["db_b06_clear_etr_refused",
-                                              "db_d08_received_qty_not_movable"]
+    assert [s.id for s in scenario.steps] == [
+        "db_b06_clear_etr_refused",
+        "db_d08_received_qty_not_movable",
+    ]
     for step in scenario.steps:
         assert all(a["type"] in bc_actions.BC_ACTIONS for a in step.params["actions"])
         assert posting_actions(step.params["actions"]) == []
@@ -477,15 +542,21 @@ def test_run_report_written_with_status_and_checks(tmp_path):
     assert records_under_test(scenario) == ["26KPO0505"]
     check = {"check": "Remaining", "expected": 0, "actual": "0", "ok": True}
     steps = [
-        StepRecord("a", "first", PASS, 1.2, actions=[{"type": "bc_read_grid", "ok": True,
-                                                       "duration_ms": 80, "checks": [check]}]),
+        StepRecord(
+            "a",
+            "first",
+            PASS,
+            1.2,
+            actions=[{"type": "bc_read_grid", "ok": True, "duration_ms": 80, "checks": [check]}],
+        ),
         StepRecord("b", "second", NOT_RUN, reason="changes data"),
     ]
     assert overall_status(steps) == INCOMPLETE
     assert overall_status([StepRecord("x", "x", FAIL)] + steps) == FAIL
     assert overall_status([steps[1]]) == NOT_RUN
-    md, js = write_run_report(scenario, Settings(), steps, datetime.now().astimezone(), 3.0,
-                              out_dir=tmp_path)
+    md, js = write_run_report(
+        scenario, Settings(), steps, datetime.now().astimezone(), 3.0, out_dir=tmp_path
+    )
     text = md.read_text("utf-8")
     assert "**Result: INCOMPLETE**" in text and "not a unit-test count" in text
     assert "DB-B06, DB-D08" in text and "| Remaining | 0 | 0 | yes |" in text
@@ -670,3 +741,312 @@ async def test_ui_run_skips_a_changing_api_step(tmp_path: Path, monkeypatch) -> 
     assert data["steps"][0]["status"] == "NOT RUN"
     assert "changes data" in data["steps"][0]["reason"]
     assert data["api_verification"] == {"status": "not run", "checks": []}
+
+
+def test_present_and_absent_expectations():
+    from bc_ai_testing.bc_ui.actions import field_checks, values_match
+
+    assert values_match("10/01/2027", "<present>") and not values_match("", "<present>")
+    assert not values_match(None, "<present>")
+    assert values_match(None, "<absent>") and not values_match("30", "<absent>")
+    checks = field_checks({"Earliest ETR": None}, {"Earliest ETR": "<present>"})
+    assert checks[0]["ok"] is False and checks[0]["actual"] is None
+
+
+def test_field_visibility_has_four_outcomes():
+    """Absent, collapsed, not loaded, and visible-when-it-should-be-hidden stay distinct."""
+    from bc_ai_testing.bc_ui.actions import field_checks
+    from bc_ai_testing.bc_ui.client import (
+        FIELD_ABSENT,
+        FIELD_COLLAPSED,
+        FIELD_NOT_LOADED,
+        FIELD_VISIBLE,
+        classify_field,
+    )
+
+    assert classify_field(None, None, opened=True, busy=False) == FIELD_ABSENT
+    assert classify_field(None, None, opened=False, busy=False) == FIELD_ABSENT
+    assert classify_field(None, "10/01/2027", opened=True, busy=False) == FIELD_COLLAPSED
+    assert classify_field(None, None, opened=False, busy=True) == FIELD_NOT_LOADED
+    assert classify_field("30", "30", opened=False, busy=False) == FIELD_VISIBLE
+
+    absent = field_checks({"Reset": None}, {"Reset": "<absent>"}, {"Reset": FIELD_ABSENT})
+    collapsed = field_checks(
+        {"Earliest ETR": "10/01/2027"},
+        {"Earliest ETR": "<present>"},
+        {"Earliest ETR": FIELD_COLLAPSED},
+    )
+    collapsed_hidden = field_checks(
+        {"Stage %": "30"},
+        {"Stage %": "<absent>"},
+        {"Stage %": FIELD_COLLAPSED},
+    )
+    not_loaded = field_checks(
+        {"Earliest ETR": None},
+        {"Earliest ETR": "<absent>"},
+        {"Earliest ETR": FIELD_NOT_LOADED},
+    )
+    visible = field_checks(
+        {"Advance Payment %": "30"},
+        {"Advance Payment %": "<absent>"},
+        {"Advance Payment %": FIELD_VISIBLE},
+    )
+
+    assert absent[0]["ok"] and absent[0]["outcome"] == FIELD_ABSENT
+    assert collapsed[0]["ok"] and collapsed[0]["outcome"] == FIELD_COLLAPSED
+    assert collapsed_hidden[0]["ok"] is False and collapsed_hidden[0]["outcome"] == FIELD_COLLAPSED
+    assert not_loaded[0]["ok"] is False and not_loaded[0]["actual"] == "not loaded"
+    assert not_loaded[0]["outcome"] == FIELD_NOT_LOADED
+    assert visible[0]["ok"] is False and visible[0]["actual"] == "30"
+    assert visible[0]["outcome"] == FIELD_VISIBLE
+
+
+@pytest.mark.asyncio
+async def test_read_fields_opens_collapsed_tabs_before_a_null_is_absence() -> None:
+    """A null from a collapsed FastTab is not 'missing' until the tab has been opened."""
+    from bc_ai_testing.bc_ui.client import FIELD_ABSENT, FIELD_COLLAPSED, BCPage
+
+    bc = BCPage(object(), "http://example")
+    log: list[str] = []
+    opened = {"n": 0}
+
+    async def js(call: str, *args: Any) -> Any:
+        log.append(call)
+        if call == "page":
+            return {"busy": False, "ready": True}
+        if call == "fields":
+            if opened["n"]:
+                return {"Earliest ETR": "10/01/2027", "Not On Header": None}
+            return {"Earliest ETR": None, "Not On Header": None}
+        if call == "fieldsShown":
+            return {"Earliest ETR": True, "Not On Header": None}
+        raise AssertionError(call)
+
+    async def expand_fasttabs() -> int:
+        log.append("expand")
+        opened["n"] = 1
+        return 1
+
+    bc.js = js  # type: ignore[method-assign]
+    bc.expand_fasttabs = expand_fasttabs  # type: ignore[method-assign]
+    values = await bc.read_fields(["Earliest ETR", "Not On Header"])
+
+    assert log == ["fields", "page", "expand", "fields", "fieldsShown"]
+    assert values == {"Earliest ETR": "10/01/2027", "Not On Header": None}
+    assert bc.field_states["Earliest ETR"] == FIELD_COLLAPSED
+    assert bc.field_states["Not On Header"] == FIELD_ABSENT
+
+
+@pytest.mark.asyncio
+async def test_read_fields_idle_null_with_nothing_to_open_is_absent() -> None:
+    from bc_ai_testing.bc_ui.client import FIELD_ABSENT, BCPage
+
+    bc = BCPage(object(), "http://example")
+    log: list[str] = []
+
+    async def js(call: str, *args: Any) -> Any:
+        log.append(call)
+        if call == "page":
+            return {"busy": False}
+        if call == "fields":
+            return {"Reset to Vendor Defaults": None}
+        raise AssertionError(call)
+
+    async def expand_fasttabs() -> int:
+        log.append("expand")
+        return 0
+
+    bc.js = js  # type: ignore[method-assign]
+    bc.expand_fasttabs = expand_fasttabs  # type: ignore[method-assign]
+    values = await bc.read_fields(["Reset to Vendor Defaults"])
+    assert log == ["fields", "page", "expand"]
+    assert values["Reset to Vendor Defaults"] is None
+    assert bc.field_states["Reset to Vendor Defaults"] == FIELD_ABSENT
+
+
+@pytest.mark.asyncio
+async def test_read_fields_busy_null_is_not_loaded_and_does_not_open_tabs() -> None:
+    from bc_ai_testing.bc_ui.actions import field_checks
+    from bc_ai_testing.bc_ui.client import FIELD_NOT_LOADED, BCPage
+
+    bc = BCPage(object(), "http://example")
+    log: list[str] = []
+
+    async def js(call: str, *args: Any) -> Any:
+        log.append(call)
+        if call == "page":
+            return {"busy": True}
+        if call == "fields":
+            return {"Earliest ETR": None}
+        raise AssertionError(call)
+
+    async def expand_fasttabs() -> int:
+        log.append("expand")
+        return 1
+
+    bc.js = js  # type: ignore[method-assign]
+    bc.expand_fasttabs = expand_fasttabs  # type: ignore[method-assign]
+    values = await bc.read_fields(["Earliest ETR"])
+    assert log == ["fields", "page"]
+    assert values["Earliest ETR"] is None
+    assert bc.field_states["Earliest ETR"] == FIELD_NOT_LOADED
+    checks = field_checks(values, {"Earliest ETR": "<absent>"}, bc.field_states)
+    assert checks[0]["ok"] is False and checks[0]["outcome"] == FIELD_NOT_LOADED
+
+
+def test_pass_needs_every_uat_checklist_line(tmp_path):
+    from types import SimpleNamespace
+
+    from bc_ai_testing.bc_ui.report import (
+        FAIL,
+        INCOMPLETE,
+        PASS,
+        StepRecord,
+        checklist_coverage,
+        final_status,
+    )
+
+    ok = [StepRecord("a", "a", PASS)]
+    bare = SimpleNamespace(metadata={"uat_ids": ["DB-X"]}, steps=[])
+    assert final_status(bare, ok) == INCOMPLETE  # UAT scenario with no checklist
+    mapped = SimpleNamespace(
+        metadata={"uat_ids": ["DB-X"], "uat_checklist": [{"item": "main rule", "step": "a"}]},
+        steps=[],
+    )
+    assert final_status(mapped, ok) == PASS
+    partial = SimpleNamespace(
+        metadata={
+            "uat_ids": ["DB-X"],
+            "uat_checklist": [
+                {"item": "main rule", "step": "a"},
+                {"item": "colour", "not_checked": "by eye"},
+            ],
+        },
+        steps=[],
+    )
+    assert final_status(partial, ok) == INCOMPLETE
+    assert checklist_coverage(partial, ok)[1]["why"] == "by eye"
+    assert final_status(partial, [StepRecord("a", "a", FAIL)]) == FAIL
+    no_uat = SimpleNamespace(metadata={}, steps=[])
+    assert final_status(no_uat, ok) == PASS
+
+
+def test_uat_scenarios_map_every_checklist_step():
+    """Every uat_checklist step id must exist in its scenario."""
+    import yaml
+
+    for path in (REPO / "scenarios").rglob("*.yaml"):
+        data = yaml.safe_load(path.read_text("utf-8")) or {}
+        ids = {s.get("id") for s in data.get("steps") or []}
+        for entry in (data.get("metadata") or {}).get("uat_checklist") or []:
+            if isinstance(entry, dict) and entry.get("step"):
+                assert entry["step"] in ids, f"{path.name}: unknown step {entry['step']}"
+
+
+def test_read_fasttabs_action_checks_present_and_absent():
+    import asyncio
+
+    from bc_ai_testing.bc_ui.actions import ExpectationFailed, run_bc_action
+    from bc_ai_testing.core.policy_engine import READONLY_UI_ACTION_TYPES
+
+    class Tabs:
+        async def fasttabs(self):
+            return [
+                {"caption": "General", "expanded": True},
+                {"caption": "ETR Revisions", "expanded": False},
+            ]
+
+    assert "bc_read_fasttabs" in READONLY_UI_ACTION_TYPES
+    ok = asyncio.run(
+        run_bc_action(
+            Tabs(),
+            {"type": "bc_read_fasttabs", "expect": {"present": ["General"]}},
+            screenshot_dir=None,
+            step_id="t",
+            index=0,
+        )
+    )
+    assert ok["checks"][0]["ok"] is True
+    try:
+        asyncio.run(
+            run_bc_action(
+                Tabs(),
+                {"type": "bc_read_fasttabs", "expect": {"absent": ["ETR Revisions"]}},
+                screenshot_dir=None,
+                step_id="t",
+                index=0,
+            )
+        )
+    except ExpectationFailed as exc:
+        assert exc.checks[0]["actual"] == "shown"
+    else:
+        raise AssertionError("expected a failure")
+
+
+def test_set_cell_fails_when_value_not_taken():
+    import asyncio
+
+    from bc_ai_testing.bc_ui.actions import run_bc_action
+    from bc_ai_testing.bc_ui.client import BCUIError
+
+    class Locked:
+        def __init__(self, after):
+            self.after = after
+
+        async def set_cell(self, grid, key_col, key_val, column, value):
+            return {"before": "4", "after": self.after, "page": {"dialogs": [], "errors": []}}
+
+        async def errors(self):
+            return []
+
+    act = {"type": "bc_set_cell", "grid": "Lines", "key": {"Line No.": 10000},
+           "column": "Quantity", "value": "14"}
+    kw = {"screenshot_dir": None, "step_id": "t", "index": 0}
+    try:
+        asyncio.run(run_bc_action(Locked("4"), act, **kw))
+    except BCUIError as exc:
+        assert "read-only" in str(exc)
+    else:
+        raise AssertionError("a value that was not taken must fail")
+    ok = asyncio.run(run_bc_action(Locked("14.00"), act, **kw))
+    assert ok["after"] == "14.00"
+    asyncio.run(run_bc_action(Locked("4"), {**act, "check_value": False}, **kw))
+
+
+def test_hidden_fasttab_and_hidden_field_count_as_not_shown():
+    """BC keeps a Visible = false group in the page, hidden, with its values. A hide-check
+    must pass on it, a show-check must fail (26KPO0473 batch order, 2026-12-17)."""
+    import asyncio
+
+    from bc_ai_testing.bc_ui.actions import ExpectationFailed, field_checks, run_bc_action
+
+    class Tabs:
+        async def fasttabs(self):
+            return [
+                {"caption": "General", "expanded": True, "visible": True},
+                {"caption": "ETR Revisions", "expanded": False, "visible": False},
+            ]
+
+    kw = {"screenshot_dir": None, "step_id": "t", "index": 0}
+    ok = asyncio.run(run_bc_action(
+        Tabs(), {"type": "bc_read_fasttabs", "expect": {"absent": ["ETR Revisions"]}}, **kw))
+    assert ok["checks"][0]["ok"] is True and ok["checks"][0]["actual"] == "hidden"
+    assert ok["hidden_fasttabs"] == ["ETR Revisions"]
+    try:
+        asyncio.run(run_bc_action(
+            Tabs(), {"type": "bc_read_fasttabs", "expect": {"present": ["ETR Revisions"]}}, **kw))
+    except ExpectationFailed:
+        pass
+    else:
+        raise AssertionError("a hidden tab is not shown")
+
+    checks = field_checks(
+        {"Initial ETR": "20/02/2027", "Earliest ETR": "10/01/2027"},
+        {"Initial ETR": "<absent>", "Earliest ETR": "<present>"},
+        {"Initial ETR": "hidden", "Earliest ETR": "visible"},
+    )
+    assert [c["ok"] for c in checks] == [True, True]
+    assert checks[0]["outcome"] == "hidden"
+    shown = field_checks({"Initial ETR": "20/02/2027"}, {"Initial ETR": "<present>"},
+                         {"Initial ETR": "hidden"})
+    assert shown[0]["ok"] is False

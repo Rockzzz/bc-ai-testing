@@ -41,6 +41,48 @@ def overall_status(steps: list[StepRecord]) -> str:
     return PASS if len(ran) == len(steps) else INCOMPLETE
 
 
+def checklist_coverage(scenario: Any, steps: list[StepRecord]) -> list[dict[str, Any]]:
+    """Map each UAT checklist line (metadata.uat_checklist) to what checked it.
+
+    Entry: {item, step} when a step's assertions check it, or {item, not_checked: why}.
+    A line counts as covered only when its step ran and passed or failed (a FAIL is
+    still a check). A step that did not run leaves the line unchecked.
+    """
+    meta = getattr(scenario, "metadata", {}) or {}
+    by_id = {s.id: s for s in steps}
+    out = []
+    for entry in meta.get("uat_checklist") or []:
+        if isinstance(entry, str):
+            entry = {"item": entry}
+        item = str(entry.get("item", ""))
+        step = entry.get("step")
+        if step and step in by_id and by_id[step].status in (PASS, FAIL):
+            out.append({"item": item, "checked_by": step, "result": by_id[step].status})
+        else:
+            why = entry.get("not_checked") or (
+                f"step {step} did not run" if step else "no assertion covers this line"
+            )
+            out.append({"item": item, "checked_by": None, "result": NOT_RUN, "why": why})
+    return out
+
+
+def final_status(scenario: Any, steps: list[StepRecord]) -> str:
+    """Step status, then capped: PASS needs every UAT checklist line checked.
+
+    A scenario that names UAT IDs but has no uat_checklist cannot PASS either: the
+    assertions that ran may be the easy ones, not the business requirement.
+    """
+    status = overall_status(steps)
+    if status != PASS:
+        return status
+    meta = getattr(scenario, "metadata", {}) or {}
+    if meta.get("uat_ids") and not meta.get("uat_checklist"):
+        return INCOMPLETE
+    if any(c["checked_by"] is None for c in checklist_coverage(scenario, steps)):
+        return INCOMPLETE
+    return PASS
+
+
 def records_under_test(scenario: Any) -> list[str]:
     """PO / document numbers from metadata.po or from bc_open filters."""
     meta = getattr(scenario, "metadata", {}) or {}
@@ -178,7 +220,8 @@ def write_run_report(
     out_dir = out_dir or settings.data_dir / "reports" / "scenario-runs"
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = getattr(scenario, "metadata", {}) or {}
-    status = overall_status(steps)
+    status = final_status(scenario, steps)
+    coverage = checklist_coverage(scenario, steps)
     label = run_label(scenario)
     run_id = allocate_run_id(out_dir, label, started)
     _bundle_screenshots(steps, out_dir / run_id)
@@ -202,6 +245,7 @@ def write_run_report(
         "started_utc": started.astimezone(UTC).isoformat(timespec="seconds"),
         "seconds": round(seconds, 1),
         "result": status,
+        "uat_checklist": coverage,
         "kind": "business_central_scenario",  # not a unit-test result
         "driver": "Playwright, headless, saved sign-in, no AI model",
         "api_verification": api,
@@ -241,6 +285,20 @@ def write_run_report(
         f"| Defects referenced | {', '.join(map(str, summary['defects_referenced'])) or '-'} |",
         "",
     ]
+    lines += ["## UAT checklist", ""]
+    if coverage:
+        lines += ["| Checklist line | Checked by | Result | Why not |", "|---|---|---|---|"]
+        for c in coverage:
+            lines.append(
+                f"| {_cell(c['item'], limit=None)} | {c['checked_by'] or '-'} | "
+                f"**{c['result']}** | {_cell(c.get('why', ''))} |"
+            )
+    else:
+        lines.append(
+            "No `uat_checklist` in the scenario metadata, so this run cannot show PASS for "
+            "a UAT scenario: nothing maps its assertions to the document's expected results."
+        )
+    lines.append("")
     if api["checks"]:
         lines += [
             "## API checks",

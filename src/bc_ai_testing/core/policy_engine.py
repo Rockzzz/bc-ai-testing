@@ -76,6 +76,7 @@ READONLY_UI_ACTION_TYPES = frozenset(
         "bc_screenshot",
         "bc_expand",
         "bc_select_row",
+        "bc_read_fasttabs",
         # computer_use read-only actions (bc_ai_testing.adapters.freefall.CU_READONLY_ACTIONS).
         # Observation and model questions only; a unit test keeps the two lists equal.
         "cu_observe",

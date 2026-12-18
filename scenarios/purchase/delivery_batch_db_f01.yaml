@@ -6,8 +6,11 @@ description: >
   the released batch order available without creating a purchase order.
   Stage percentage fields are read as well: DB-F01 says they are hidden.
   On 17 Dec the three batch header captions were not on the page. Stage
-  Percentages and Key Dates were still in the page text (DB-001). The
-  identity checks below do not by themselves mean the UAT checklist passed.
+  Percentages and Key Dates were still in the page text (DB-001). Each
+  checklist line is its own step, so the report shows which line failed.
+  The batch fields sit in the collapsed "Logistics & Key Dates" FastTab:
+  a null before it is opened is not "missing" (read_fields opens it).
+  "<present>" / "<absent>" mean the reader found / did not find the field.
 area: purchase
 tags: [delivery-batch, uat, db-f01, playwright, readonly]
 version: "1.0"
@@ -16,8 +19,8 @@ preconditions:
   - Sandbox FQ_08122026 / NEW MASQ-KSA
   - 26KPO0505 stays Released; this scenario does not reopen it
 steps:
-  - id: header
-    name: Read the batch-order header
+  - id: header_shows_batch_fields
+    name: Header shows Earliest ETR, Latest ETR and No. of Batches
     adapter: playwright
     operation: ui_action
     requires_approval: false
@@ -25,15 +28,56 @@ steps:
       actions:
         - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0505}}
         - type: bc_read_fields
-          fields: [No., Status, Earliest ETR, Latest ETR, No. of Batches]
+          fields: [No., Status]
           expect: {No.: 26KPO0505, Status: Released}
+        # These live in the collapsed "Logistics & Key Dates" FastTab; read_fields opens it.
         - type: bc_read_fields
-          fields: ["Advance %", "Before Shipment %", "On Arrival %", "Balance %",
-                   "Balance Payment Days"]
-        - {type: bc_screenshot, name: f01-header}
+          fields: [Earliest ETR, Latest ETR, No. of Batches]
+          expect: {Earliest ETR: "<present>", Latest ETR: "<present>", No. of Batches: "<present>"}
+        - {type: bc_screenshot, name: f01-batch-fields}
+  - id: header_hides_stage_pct
+    name: Header hides the stage % fields
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0505}}
+        - type: bc_read_fasttabs
+          expect: {absent: ["Stage Percentages (for Report Only)"]}
+        - type: bc_read_fields
+          fields: ["Advance Payment %", "Before Shipment %", "On Arrival %",
+                   "Balance Payment %", "Balance Payment Days"]
+          expect: {"Advance Payment %": "<absent>", "Before Shipment %": "<absent>",
+                   "On Arrival %": "<absent>", "Balance Payment %": "<absent>",
+                   "Balance Payment Days": "<absent>"}
+  - id: header_hides_order_date_chain
+    name: Header hides the order-level date chain and ETR revisions
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - {type: bc_open, page: purchase_order, filter: {No.: 26KPO0505}}
+        - type: bc_read_fasttabs
+          expect: {absent: ["ETR Revisions"]}
+        - type: bc_read_fields
+          fields: [Initial ETR, Estimated Collection Date, Estimated Departure Date,
+                   Estimated Arrival Date]
+          expect: {Initial ETR: "<absent>", Estimated Collection Date: "<absent>",
+                   Estimated Departure Date: "<absent>", Estimated Arrival Date: "<absent>"}
 metadata:
   modules: [Purchase, MASQ Delivery Batch]
   uat_ids: [DB-F01]
   po: 26KPO0505
   defects_seen: [DB-001]
+  uat_checklist:
+    - {item: "Shows Earliest ETR, Latest ETR, No. of Batches", step: header_shows_batch_fields}
+    - {item: "Hides the stage % fields", step: header_hides_stage_pct}
+    - {item: "Hides the order-level date chain and the order-level ETR revision part",
+       step: header_hides_order_date_chain}
+    - item: "Hides Reset to Vendor Defaults"
+      not_checked: "An action, not a field. No bc_* assertion on actions yet."
+    - item: "Payment Overview is still shown"
+      not_checked: "A FactBox part, not a FastTab. No bc_* assertion yet. Seen on 17 Dec."
   changes_data: false

@@ -33,6 +33,31 @@ class BCUIError(RuntimeError):
     """A BC UI step could not be done; message says what was on screen."""
 
 
+# How a card field was found. These are different results, not four names for "missing".
+FIELD_ABSENT = "absent"  # not on the page after collapsed FastTabs were opened, page idle
+FIELD_COLLAPSED = "collapsed"  # absent until its FastTab was opened; the value is the one after
+FIELD_NOT_LOADED = "not_loaded"  # page still busy; a null is not evidence the field is missing
+FIELD_VISIBLE = "visible"  # on the page before any FastTab was opened
+FIELD_HIDDEN = "hidden"  # in the page data with a value, but not displayed (Visible = false)
+
+
+def classify_field(before: Any, after: Any, *, opened: bool, busy: bool) -> str:
+    """Classify one field from the read before opening FastTabs and the read after.
+
+    ``opened`` is true when at least one collapsed FastTab was opened between the two reads.
+    A null is ``absent`` only when the page is idle and that open (or the lack of any
+    collapsed tab) still left the field unrendered.
+    """
+    if before is None and busy:
+        return FIELD_NOT_LOADED
+    if before is None and opened and after is not None:
+        return FIELD_COLLAPSED
+    value = after if opened else before
+    if value is None:
+        return FIELD_ABSENT
+    return FIELD_VISIBLE
+
+
 class BCPage:
     def __init__(self, page: Any, base_url: str, *, timeout_ms: int = 30_000) -> None:
         self.page = page
@@ -134,7 +159,103 @@ class BCPage:
         return result
 
     async def read_fields(self, names: list[str]) -> dict[str, Any]:
-        return dict(await self.js("fields", names))
+        """Field values by caption.
+
+        A collapsed FastTab (e.g. "Logistics & Key Dates") does not render its fields.
+        A null is read again only after those tabs are opened, and only when the page is
+        idle. ``field_states`` then says which of the four outcomes each field was:
+
+        * ``absent`` — still unrendered after the open, page idle
+        * ``collapsed`` — unrendered until its FastTab was opened
+        * ``not_loaded`` — page busy, so a null is not "missing"
+        * ``visible`` — already on the page
+
+        A hide-check (``<absent>``) fails for ``visible`` and for ``collapsed``.
+        """
+        first = dict(await self.js("fields", names))
+        busy = False
+        opened = 0
+        second = first
+        if any(v is None for v in first.values()):
+            info = await self.js("page")
+            busy = bool(info.get("busy")) if isinstance(info, dict) else False
+            # A busy page has not drawn the record yet. Opening tabs then would turn
+            # "not loaded" into a false "absent".
+            if not busy:
+                opened = await self.expand_fasttabs()
+                if opened:
+                    second = dict(await self.js("fields", names))
+        self.field_states = {
+            name: classify_field(first.get(name), second.get(name), opened=bool(opened), busy=busy)
+            for name in names
+        }
+        # A field can hold a value and still not be displayed: BC renders the fields of a
+        # group with Visible = false, hidden (26KPO0473 Key Dates on a batch order). Open
+        # "Show more" first, so an Importance = Additional field is not taken for hidden.
+        if not busy and any(v is not None for v in second.values()):
+            shown = dict(await self.js("fieldsShown", names))
+            if any(
+                second.get(n) is not None and shown.get(n) is False for n in names
+            ) and await self.show_more():
+                shown = dict(await self.js("fieldsShown", names))
+            for n in names:
+                if second.get(n) is not None and shown.get(n) is False:
+                    self.field_states[n] = FIELD_HIDDEN
+        return second
+
+    async def show_more(self) -> int:
+        """Click every visible "Show more" on the main page. Returns how many were clicked."""
+        links = self.frame.locator(
+            '[role=button]:text-is("Show more"), button:text-is("Show more")'
+        )
+        clicked = 0
+        for i in range(await links.count()):
+            link = links.nth(i)
+            try:
+                if await link.is_visible():
+                    await link.click(timeout=5000)
+                    clicked += 1
+            except Exception:  # noqa: BLE001 - a link that will not open is left as it is
+                continue
+        if clicked:
+            await self.wait_idle()
+            await self._settle()
+        return clicked
+
+    async def fasttabs(self) -> list[dict[str, Any]]:
+        """FastTab headers on the main page: [{caption, expanded, visible}].
+
+        ``visible`` is false for a tab BC keeps in the page but hides (Visible = false),
+        e.g. "ETR Revisions" on a batch order. Such a tab is not shown to the user.
+        """
+        return list(
+            await self.frame.locator("body").evaluate(
+                """() => [...document.querySelectorAll('span.caption-text')]
+                    .filter(e => !e.closest('.ms-nav-layout-factbox-details-pane'))
+                    .map(e => { const h = e.closest('[aria-expanded]');
+                      return {caption: e.textContent.trim(),
+                              expanded: h ? h.getAttribute('aria-expanded') === 'true' : null,
+                              visible: e.getClientRects().length > 0}; })
+                    .filter(t => t.caption)"""
+            )
+        )
+
+    async def expand_fasttabs(self) -> int:
+        """Open every collapsed FastTab on the main page. Returns how many were opened."""
+        opened = 0
+        for tab in await self.fasttabs():
+            if tab["expanded"] is not False or tab.get("visible") is False:
+                continue
+            header = self.frame.locator("span.caption-text", has_text=tab["caption"]).first
+            try:
+                await header.click(timeout=8000)
+                opened += 1
+            except Exception:  # noqa: BLE001 - a tab that will not open stays collapsed
+                continue
+        if opened:
+            await self.wait_idle()
+            await self._settle()
+        return opened
 
     async def dialogs(self) -> list[dict[str, Any]]:
         return list(await self.js("dialogs"))
@@ -225,7 +346,12 @@ class BCPage:
             return info
         await target.click()
         if await box.count():
-            await box.click()
+            # Click near the left edge: in narrow grid columns the lookup button ("Choose a
+            # value for No.") covers the middle of the input and takes the click.
+            try:
+                await box.click(position={"x": 4, "y": 4}, timeout=5000)
+            except Exception:  # noqa: BLE001 - still covered: focus it without a click
+                await box.focus()
             await box.press("Control+a")
             if text:
                 await box.press_sequentially(text)
@@ -268,6 +394,7 @@ class BCPage:
         if "error" in marked:
             raise BCUIError(str(marked["error"]))
         info = await self._type_into_target(value)
+        info = await self._leave_row(int(marked.get("rowIndex") or 0)) or info
         after = await self.js("cell", grid, key_column, str(key_value), column)
         return {
             "cell": f"{key_column}={key_value}/{column}",
@@ -275,6 +402,19 @@ class BCPage:
             "after": after.get("value"),
             "page": info,
         }
+
+    async def _leave_row(self, row_index: int) -> dict[str, Any]:
+        """Move focus to the next row so BC saves the edited line.
+
+        BC writes a list line when focus leaves the row. Tab stays in the row, so an edit
+        followed by navigation away is shown on the page but never saved (26KPO0492 line
+        100000, 2026-12-17: cost 500 showed 7,500 and was gone on reopen). Up arrow is used
+        because Down on the last row can start a new line.
+        """
+        await self.page.keyboard.press("ArrowUp" if row_index > 0 else "ArrowDown")
+        info = await self.wait_idle()
+        await self._settle()
+        return info
 
     async def answer_dialog(
         self, button: str, expect_text: str | None = None, choose: str | None = None
@@ -292,8 +432,21 @@ class BCPage:
         dlg = self.frame.locator(DIALOG).last
         if choose:
             await dlg.get_by_role("radio", name=choose, exact=True).first.check()
-        await dlg.get_by_role("button", name=button, exact=True).first.click()
+        if button not in (dialogs[-1].get("buttons") or []):
+            raise BCUIError(f"dialog has no {button!r} button: {dialogs[-1].get('buttons')}")
+        # Error dialogs also carry "Was this information helpful? Yes / No". Click only in the
+        # dialog's own action bar, so "Yes" never rates the message instead of answering it.
+        bar = dlg.locator(".dialog-action-bar")
+        scope = bar.last if await bar.count() else dlg
+        await scope.get_by_role("button", name=button, exact=True).first.click()
         info = await self.wait_idle()
+        # A closing dialog stays in the DOM for a moment. Wait until it is gone, so the next
+        # read does not see it again and answer it twice (26KPO0492 move confirm, 2026-12-17).
+        for _ in range(20):
+            now = await self.dialogs()
+            if len(now) < len(dialogs) or (now and now[-1].get("text") != text):
+                break
+            await asyncio.sleep(0.25)
         return {"dialog": text, "clicked": button, "page": info}
 
     async def screenshot(self, path: Path, *, full_page: bool = False) -> str:

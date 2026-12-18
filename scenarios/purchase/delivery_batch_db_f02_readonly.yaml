@@ -30,11 +30,20 @@ steps:
           limit: 20
           cols: [Batch No., Stage, Batch Value, Amount Due, Paid Amount,
                  Outstanding, Status, Due Date]
+          expect:
+            - {where: {Batch No.: 1, Status: Partially Paid}, values: {Due Date: "<present>"}}
         - {type: bc_screenshot, name: f02-stages}
 metadata:
   modules: [Purchase, MASQ Delivery Batch]
   uat_ids: [DB-F02]
   po: 26KPO0505
   defects_seen: [DB-002]
+  uat_checklist:
+    - item: "Rows are batch stages with a due date (sorting needs dates)"
+      step: read_stages
+    - item: "Rows sorted by due date; next unpaid bold, overdue red, paid grey"
+      not_checked: "Order and styling are not read by bc_*. Overdue needs a past ETR."
+    - item: "Step 2: make a stage overdue and pay one stage"
+      not_checked: "Posting. Needs a write permit and TEST_ALLOW_POSTING."
   changes_data: false
   not_in_this_run: "Step 2, make a stage overdue and pay it, is posting and is not authorized."

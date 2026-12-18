@@ -249,7 +249,6 @@ async def _run_readonly(settings: Settings, ref: str, only: list[str]) -> int:
         NOT_RUN,
         PASS,
         StepRecord,
-        overall_status,
         write_run_report,
     )
     from bc_ai_testing.core.policy_engine import PolicyEngine
@@ -308,8 +307,8 @@ async def _run_readonly(settings: Settings, ref: str, only: list[str]) -> int:
             print(f"    phases: {json.dumps(timings)}")
     total = time.perf_counter() - started
     md, js = write_run_report(scenario, settings, records, started_at, total)
-    status = overall_status(records)
     payload = json.loads(js.read_text("utf-8"))
+    status = payload["result"]
     print(f"run {payload['run_id']}: {status} in {total:.1f}s")
     print(f"report: {md}\n        {js}")
     return 1 if status == FAIL else 0

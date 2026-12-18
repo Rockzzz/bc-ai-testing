@@ -94,12 +94,35 @@ The order of operations matters:
    title "Make changes on the page"). Clicking it scrolls the page to the top, so take a
    new screenshot before the next coordinate click.
 3. **Type, then Tab.** BC validates on leaving the field. Without Tab or Enter the value is
-   not saved. Then wait for `busy=false`.
-4. **Read back** the field or cell with the helper. Do not trust the typing.
+   not saved. Then wait for `busy=false`. **In a grid, also leave the row** (Up or Down
+   arrow, or click another row): BC writes a list line only when focus leaves it. A value
+   that was typed and tabbed, followed by navigation, shows on the page and is then gone
+   (26KPO0492 line 100000). `set_cell` leaves the row for you.
+4. **Read back** the field or cell with the helper, and after a fresh open when it matters.
+   Do not trust the typing. A read-only cell (Quantity on a line managed by Project Planning
+   Lines) ignores typing without any message. `bc_set_cell` / `bc_set_field` fail when the
+   value did not stick and no dialog or error explains it. On a Warehouse Stock line,
+   changing Location Code reprices the line from the item, so set the location before the
+   cost.
 5. **Collapsed sections** ("Batch Lines >") hold rows and actions you cannot click.
    Expand first: `bc_expand` / `BCPage.expand("Batch Lines")`. `bc_select_row` and
    `bc_set_cell` do it for you. Option fields (Reason Code) take the option's label.
-6. **Check `__bc.dialogs()`**. A confirm such as "update lines?" or "post?" may be waiting.
+   Collapsed **card FastTabs** ("Logistics & Key Dates") don't render their fields at all,
+   so a read returns null. `bc_read_fields` opens every collapsed FastTab before trusting
+   a null, and only when the page is idle. The four results are different: still missing
+   after the open (`absent`), found only after the open (`collapsed`), null while the page
+   is busy (`not_loaded`, which fails both `<present>` and `<absent>`), and already on
+   the page (`visible`, so `<absent>` fails). A fifth: `hidden`. BC keeps a group or tab
+   with Visible = false in the page, not displayed but with its values, so a value alone
+   does not mean "shown". `hidden` passes `<absent>` and fails `<present>`; "Show more" is
+   opened first so an Additional field is not taken for hidden. For "the header shows /
+   hides tab X", use `bc_read_fasttabs` with `expect: {present: [...], absent: [...]}`; a
+   hidden tab counts as not shown.
+6. **Check `__bc.dialogs()` and `__bc.errors()`**. A confirm such as "update lines?" or
+   "post?" may be waiting. A refused field value shows no dialog: it is a callout under the
+   field plus a red "The page has an error" bar, which `errors()` reads. Error dialogs also
+   carry "Was this information helpful? Yes / No"; `dialogs()` lists only the dialog's own
+   buttons, so never answer an error with "Yes".
 
 In Playwright (`BCPage`) this is `set_field` / `set_cell`. They find the cell by column
 caption and key value, mark it with `data-bc-target`, then click, select all, type, Tab and

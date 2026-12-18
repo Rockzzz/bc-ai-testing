@@ -28,6 +28,27 @@ steps:
             - {where: {Batch No.: 1}, values: {Batch Value: 18854.99, Status: Active}}
             - {where: {Batch No.: 2}, values: {Batch Value: 8924.37, Status: Active}}
         - {type: bc_screenshot, name: f03-list}
+  - id: next_due_shown
+    name: Batch 1 has money outstanding, so Next Payment and Next Due are filled
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
+        - {type: bc_open, page: delivery_batches, filter: {Document No.: 26KPO0505}}
+        - type: bc_read_grid
+          limit: 10
+          cols: [Batch No., Outstanding, Next Payment, Next Due]
+          expect:
+            - {where: {Batch No.: 1}, values: {Outstanding: 8924.37, Next Payment: "<present>",
+                                               Next Due: "<present>"}}
+  - id: cards_and_stages
+    name: Batch cards and payment stages agree with the list
+    adapter: playwright
+    operation: ui_action
+    requires_approval: false
+    params:
+      actions:
         - {type: bc_open, page: delivery_batch_card, filter: {Document No.: 26KPO0505, Batch No.: 1}}
         - type: bc_read_grid
           grid: Batch Lines
@@ -60,4 +81,13 @@ metadata:
   uat_ids: [DB-F03]
   po: 26KPO0505
   defects_seen: [DB-002, DB-003]
+  uat_checklist:
+    - item: "List values agree with each batch card"
+      step: cards_and_stages
+    - item: "Next Payment and Next Due are shown where money is outstanding"
+      step: next_due_shown
+    - item: "Batch Summary FactBox: Lines ... Next Amount are correct"
+      not_checked: "The Batch Summary FactBox is not read yet. Add a bc_read_fields on the card."
+    - item: "Next Due is red when past due"
+      not_checked: "Needs a past-due stage, and colour is not read by bc_*."
   changes_data: false

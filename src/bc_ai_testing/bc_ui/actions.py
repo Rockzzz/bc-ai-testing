@@ -40,6 +40,7 @@ BC_READONLY_ACTIONS = frozenset(
         # UI-only: open a collapsed section / select a row. No BC data changes.
         "bc_expand",
         "bc_select_row",
+        "bc_read_fasttabs",
     }
 )
 BC_MUTATING_ACTIONS = frozenset({"bc_action", "bc_set_field", "bc_set_cell", "bc_dialog"})
@@ -80,8 +81,21 @@ def _as_number(value: object) -> float | None:
         return None
 
 
+PRESENT, ABSENT = "<present>", "<absent>"
+
+
 def values_match(actual: object, expected: object) -> bool:
-    """BC shows "18,854.99"; YAML may say 18854.99. Numbers compare as numbers (0.005)."""
+    """BC shows "18,854.99"; YAML may say 18854.99. Numbers compare as numbers (0.005).
+
+    ``<present>``: the field is on the page and not blank. ``<absent>``: the field is not
+    on the page (the reader returned null). Use these for "shows X" / "hides X" checks.
+    """
+    if expected == PRESENT:
+        return actual is not None and str(actual).strip() != ""
+    if expected == ABSENT:
+        return actual is None
+    if actual is None:
+        return False
     a, e = _as_number(actual), _as_number(expected)
     if a is not None and e is not None:
         return abs(a - e) < 0.005
@@ -137,22 +151,54 @@ def grid_checks(
                     "check": f"{label}: {col}",
                     "expected": want,
                     "actual": got,
-                    "ok": got is not None and values_match(got, want),
+                    "ok": values_match(got, want),
                 }
             )
     return out
 
 
-def field_checks(values: dict[str, Any], expected: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {
-            "check": name,
-            "expected": want,
-            "actual": values.get(name),
-            "ok": values.get(name) is not None and values_match(values.get(name), want),
-        }
-        for name, want in expected.items()
-    ]
+def field_checks(
+    values: dict[str, Any],
+    expected: dict[str, Any],
+    states: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """One record per field. ``outcome`` is absent, collapsed, not_loaded, hidden or visible.
+
+    ``hidden`` (a value in the page data that is not displayed) passes ``<absent>`` and
+    fails ``<present>``.
+
+    ``not_loaded`` fails both ``<present>`` and ``<absent>``: the page had not drawn the
+    value, so neither "shown" nor "hidden" is known. A value found only after a FastTab
+    was opened is ``collapsed`` (the field is on the page). A value already showing is
+    ``visible``, so ``<absent>`` fails: visible when it should be hidden.
+    """
+    states = states or {}
+    out: list[dict[str, Any]] = []
+    for name, want in expected.items():
+        actual = values.get(name)
+        state = states.get(name)
+        if state == "not_loaded":
+            ok = False
+            shown: Any = "not loaded"
+        elif state == "hidden" and want in (PRESENT, ABSENT):
+            # In the page data but not displayed: hidden from the user.
+            ok = want == ABSENT
+            shown = f"hidden (value {actual!r} not displayed)"
+        else:
+            ok = values_match(actual, want)
+            shown = actual
+        if state is None:
+            state = "absent" if actual is None else "visible"
+        out.append(
+            {
+                "check": name,
+                "expected": want,
+                "actual": shown,
+                "ok": ok,
+                "outcome": state,
+            }
+        )
+    return out
 
 
 def _failures(checks: list[dict[str, Any]]) -> list[str]:
@@ -174,6 +220,23 @@ def check_grid(rows: list[dict[str, Any]], expectations: list[dict[str, Any]]) -
 
 def check_fields(values: dict[str, Any], expected: dict[str, Any]) -> list[str]:
     return _failures(field_checks(values, expected))
+
+
+def _check_value_taken(result: dict[str, Any], wanted: object, label: str) -> None:
+    """A read-only control ignores typing without any message (26KPO0492 line 10000, Quantity
+    of a planning-line-managed line, 2026-12-17). If a dialog explains a refusal, the normal
+    error check reports it; otherwise an unchanged value is an error, not a silent pass."""
+    after = result.get("after")
+    page = result.get("page") or {}
+    if after is None or page.get("dialogs") or page.get("errors"):
+        return
+    if str(wanted).strip() == "" and str(after).strip() == "":
+        return
+    if not values_match(after, wanted):
+        raise BCUIError(
+            f"{label}: typed {wanted!r} but the page shows {after!r}. The field may be "
+            "read-only here (e.g. a line managed by Project Planning Lines) or BC changed it."
+        )
 
 
 async def run_bc_action(
@@ -214,7 +277,10 @@ async def run_bc_action(
     elif kind == "bc_read_fields":
         values = await bc.read_fields(list(action["fields"]))
         result["fields"] = values
-        checks = field_checks(values, dict(action.get("expect") or {}))
+        states = getattr(bc, "field_states", None)
+        if states:
+            result["field_states"] = states
+        checks = field_checks(values, dict(action.get("expect") or {}), states)
         result["checks"] = checks
         if not all(c["ok"] for c in checks):
             raise ExpectationFailed("; ".join(_failures(checks)), checks)
@@ -250,6 +316,33 @@ async def run_bc_action(
         )
     elif kind == "bc_expand":
         result["expanded"] = await bc.expand(str(action["section"]))
+    elif kind == "bc_read_fasttabs":
+        # expect: {present: [caption, ...], absent: [caption, ...]}; captions match exactly
+        # A tab BC keeps in the page but hides (visible false) is not shown to the user.
+        tabs = await bc.fasttabs()
+        result["fasttabs"] = [t["caption"] for t in tabs if t.get("visible", True)]
+        result["hidden_fasttabs"] = [t["caption"] for t in tabs if not t.get("visible", True)]
+        names = {t["caption"].lower() for t in tabs if t.get("visible", True)}
+        hidden = {t["caption"].lower() for t in tabs if not t.get("visible", True)}
+
+        def seen(c: str) -> str:
+            if c.lower() in names:
+                return "shown"
+            return "hidden" if c.lower() in hidden else "not on page"
+
+        want = action.get("expect") or {}
+        checks = [
+            {"check": f"FastTab {c}", "expected": "<present>", "actual": seen(c),
+             "ok": c.lower() in names}
+            for c in want.get("present") or []
+        ] + [
+            {"check": f"FastTab {c}", "expected": "<absent>", "actual": seen(c),
+             "ok": c.lower() not in names}
+            for c in want.get("absent") or []
+        ]
+        result["checks"] = checks
+        if not all(c["ok"] for c in checks):
+            raise ExpectationFailed("; ".join(_failures(checks)), checks)
     elif kind == "bc_select_row":
         key = dict(action["key"])
         if len(key) != 1:
@@ -261,6 +354,8 @@ async def run_bc_action(
         result.update(dialogs=info.get("dialogs"), errors=info.get("errors"))
     elif kind == "bc_set_field":
         result.update(await bc.set_field(str(action["field"]), action["value"]))
+        if action.get("check_value", True):
+            _check_value_taken(result, action["value"], str(action["field"]))
     elif kind == "bc_set_cell":
         key = dict(action["key"])
         if len(key) != 1:
@@ -271,6 +366,8 @@ async def run_bc_action(
                 action.get("grid"), key_col, key_val, str(action["column"]), action["value"]
             )
         )
+        if action.get("check_value", True):
+            _check_value_taken(result, action["value"], f"{key_col}={key_val} {action['column']}")
     elif kind == "bc_dialog":
         result.update(
             await bc.answer_dialog(

@@ -245,6 +245,18 @@
     return o;
   }
 
+  // fieldsShown(names): {name: true | false | null}. false = the field is in the page data
+  // but not displayed (a group with Visible = false still renders its fields hidden, with
+  // their values). null = no such field.
+  function fieldsShown(names) {
+    const o = {};
+    (names || []).forEach((n) => {
+      const c = fieldContainer(n);
+      o[n] = c ? visible(c) : null;
+    });
+    return o;
+  }
+
   // allFields(all?, factBox?): {caption: value} of visible card fields.
   // Skips empty values unless all=true; skips FactBox fields unless factBox=true.
   function allFields(all, factBox) {
@@ -306,8 +318,11 @@
       .map((d) => ({
         title: clean((d.querySelector("[role=heading], h1, h2, .ms-nav-content-box-title") || {}).textContent),
         text: clean(d.innerText).slice(0, 600),
-        buttons: [...d.querySelectorAll("button")]
+        // Only the dialog's own buttons: error dialogs also show "Share details" and a
+        // "Was this information helpful? Yes / No" pair that must never be taken as answers.
+        buttons: [...(d.querySelector(".dialog-action-bar") || d).querySelectorAll("button")]
           .filter(visible)
+          .filter((b) => !b.closest("[class*=RateHelpfulness], [class*=fui-FluentProvider]"))
           .map((b) => clean(b.getAttribute("aria-label") || b.textContent))
           .filter(Boolean),
       }));
@@ -317,7 +332,12 @@
   function errors() {
     const d = doc();
     const out = [];
-    d.querySelectorAll("[role=alert], .validation-error, [class*=errorText], [class*=notification-error]").forEach(
+    // .ms-cui-validationerror-tooltip: the callout under a field that refused a value;
+    // .ms-nav-validationmessage-error: the red "The page has an error" bar above it.
+    d.querySelectorAll(
+      "[role=alert], .validation-error, [class*=errorText], [class*=notification-error], " +
+        ".ms-cui-validationerror-tooltip, .ms-nav-validationmessage-error"
+    ).forEach(
       (e) => {
         if (visible(e)) {
           const t = clean(e.innerText);
@@ -371,6 +391,7 @@
     cellPoint,
     field,
     fields,
+    fieldsShown,
     allFields,
     fieldPoint,
     markCell,
